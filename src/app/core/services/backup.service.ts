@@ -1,0 +1,49 @@
+import { Injectable } from '@angular/core';
+import { db } from '../db/negahdar.db';
+import { BackupEnvelope, SCHEMA_VERSION } from '../models/schema.models';
+import { MigrationService } from './migration.service';
+const tables = [db.assets, db.rules, db.logs, db.attachments];
+@Injectable({ providedIn: 'root' })
+export class BackupService {
+  constructor(private migration: MigrationService) {}
+  async snapshot(): Promise<BackupEnvelope> {
+    return db.transaction('r', tables, async () => {
+      const [assets, rules, logs, attachments] = await Promise.all([
+        db.assets.toArray(),
+        db.rules.toArray(),
+        db.logs.toArray(),
+        db.attachments.toArray(),
+      ]);
+      return this.migration.migrateBackup({
+        app: 'negahdar',
+        schemaVersion: SCHEMA_VERSION,
+        exportedAt: new Date().toISOString(),
+        data: { assets, rules, logs, attachments },
+      });
+    });
+  }
+  async download() {
+    const backup = await this.snapshot();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(backup)], { type: 'application/json' }),
+    );
+    link.download = backup.exportedAt.slice(0, 10) + '.negahdar.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  async importFile(file: File) {
+    const { data } = this.migration.migrateBackup(await file.text());
+    try {
+      await db.transaction('rw', tables, async () => {
+        await Promise.all(tables.map((t) => t.clear()));
+        await db.assets.bulkAdd(data.assets);
+        await db.rules.bulkAdd(data.rules);
+        await db.logs.bulkAdd(data.logs);
+        await db.attachments.bulkAdd(data.attachments);
+      });
+    } catch (cause) {
+      throw Error('بازیابی انجام نشد. داده‌های قبلی حفظ شدند', { cause });
+    }
+  }
+}

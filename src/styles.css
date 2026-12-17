@@ -1,0 +1,11 @@
+@import 'tailwindcss' source('./');
+@font-face {
+  font-family: Vazirmatn;
+  src: url('../node_modules/vazirmatn/fonts/webfonts/Vazirmatn[wght].woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+body {
+  font-family: Vazirmatn, sans-serif;
+  background: linear-gradient(155deg, #def4ed, #f8fafc 58%, #fff8ea);
+}

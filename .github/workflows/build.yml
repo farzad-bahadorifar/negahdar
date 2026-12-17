@@ -1,0 +1,51 @@
+name: Negahdar
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: negahdar-web
+          path: dist/negahdar/browser
+          if-no-files-found: error
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run build:web
+      - run: node scripts/icons.mjs
+      - run: npx capacitor-assets generate --android
+      - run: node scripts/verify-icons.mjs
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk negahdar-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: negahdar-debug
+          path: negahdar-debug.apk
+          if-no-files-found: error
