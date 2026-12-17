@@ -40,6 +40,8 @@ export const log = z.object({
   usageAtService: amount,
   partsCost: amount,
   laborCost: amount,
+  brand: text.optional(),
+  partCode: text.optional(),
   providerName: text.optional(),
   providerPhone: text.optional(),
   notes: text.optional(),

@@ -1,3 +1,9 @@
 import { Routes } from '@angular/router';
-import { Diagnostics } from './diagnostics';
-export const routes: Routes = [{ path: '', component: Diagnostics }];
+const loadComponent = () => import('./workspace').then((m) => m.Workspace);
+export const routes: Routes = [
+  { path: '', loadComponent },
+  { path: 'assets', loadComponent },
+  { path: 'assets/:id', loadComponent },
+  { path: 'settings', loadComponent },
+  { path: '**', redirectTo: '' },
+];

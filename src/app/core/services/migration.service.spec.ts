@@ -1,4 +1,3 @@
-import 'fake-indexeddb/auto';
 import { MigrationService } from './migration.service';
 import { BackupService } from './backup.service';
 import { db } from '../db/negahdar.db';

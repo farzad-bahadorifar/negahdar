@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
@@ -7,7 +8,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideServiceWorker('ngsw-worker.js', {
-      enabled: !isDevMode() && location.protocol.startsWith('http') && !('Capacitor' in window),
+      enabled: !isDevMode() && location.protocol.startsWith('http') && !Capacitor.isNativePlatform(),
       registrationStrategy: 'registerImmediately',
     }),
   ],

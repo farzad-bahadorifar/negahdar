@@ -22,7 +22,7 @@ const log: ServiceLog = {
   createdAt: '',
   updatedAt: '',
 };
-const now = new Date('2026-01-03');
+const now = new Date(2026, 0, 3);
 describe('RadarService', () => {
   it('ignores unrelated logs', () =>
     expect(radar.calculate(rule, [{ ...log, ruleIds: [] }], 500, now).status).toBe('unset'));
@@ -34,7 +34,7 @@ describe('RadarService', () => {
       progressPercent: 85,
     }));
   it('expires on time alone', () =>
-    expect(radar.calculate(rule, [log], undefined, new Date('2026-01-11')).status).toBe('overdue'));
+    expect(radar.calculate(rule, [log], undefined, new Date(2026, 0, 11)).status).toBe('overdue'));
   it('expires on usage first', () =>
     expect(radar.calculate(rule, [log], 101, now).status).toBe('overdue'));
   it('uses latest service', () =>

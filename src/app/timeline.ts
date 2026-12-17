@@ -1,0 +1,142 @@
+import { Component, computed, inject, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AssetStoreService } from './core/services/asset-store.service';
+import { JalaliService } from './core/services/jalali.service';
+import { fa, unit, latin } from './core/services/numbers';
+import { ServiceLog } from './core/models/schema.models';
+import { Icon, Toast } from './ui';
+@Component({
+  selector: 'timeline-page',
+  imports: [FormsModule, Icon],
+  template: `
+    <section class="summary">
+      <div class="row">
+        <h2>جمع هزینه‌ها</h2>
+        <select aria-label="سال هزینه‌ها" [(ngModel)]="year">
+          <option value="">همه زمان‌ها</option>
+          @for (y of years(); track y) {
+            <option [value]="y">{{ fa(y).replace('٬', '') }}</option>
+          }
+        </select>
+      </div>
+      <strong>{{ fa(costs().parts + costs().labor) }} <small>تومان</small></strong>
+      <div class="grid2">
+        <span
+          >هزینه قطعات<b>{{ fa(costs().parts) }}</b></span
+        ><span
+          >اجرت و کار<b>{{ fa(costs().labor) }}</b></span
+        >
+      </div>
+    </section>
+    <input type="search" [(ngModel)]="search" placeholder="جستجو در عنوان، یادداشت و تعمیرکار" />
+    <div class="chips">
+      <button class="chip" [class.chosen]="!tag()" (click)="tag.set('')">همه</button>
+      @for (r of s.currentRules(); track r.id) {
+        <button class="chip" [class.chosen]="tag() === r.id" (click)="tag.set(r.id)">
+          {{ r.title }}
+        </button>
+      }
+    </div>
+    @for (l of filtered(); track l.id) {
+      <article class="card">
+        <div class="row">
+          <h3>{{ l.title }}</h3>
+          <time>{{ j.format(l.date) }}</time>
+        </div>
+        @if (l.usageAtService != null) {
+          <p>{{ fa(l.usageAtService) }} {{ unit[s.active().usageUnit] }}</p>
+        }
+        <div class="wrap">
+          @for (id of l.ruleIds; track id) {
+            <span class="pill ok">{{ names().get(id) }}</span>
+          }
+        </div>
+        @if (l.partsCost != null || l.laborCost != null) {
+          <p>قطعات {{ fa(l.partsCost ?? 0) }} · اجرت {{ fa(l.laborCost ?? 0) }}</p>
+          <b>{{ fa((l.partsCost ?? 0) + (l.laborCost ?? 0)) }} تومان</b>
+        }
+        <p>{{ l.brand }} {{ l.partCode }}</p>
+        <p>
+          {{ l.providerName }}
+          @if (l.providerPhone) {
+            <a class="link" dir="ltr" [href]="'tel:' + latin(l.providerPhone)">{{
+              l.providerPhone
+            }}</a>
+          }
+        </p>
+        <p class="pre">{{ l.notes }}</p>
+        <div class="wrap">
+          @for (id of l.attachmentIds; track id) {
+            <button (click)="image.set(images().get(id) || ''); viewer.showModal()">
+              <img class="thumb" [src]="images().get(id)" alt="نمایش عکس" />
+            </button>
+          }
+        </div>
+        <div class="line">
+          <button class="link" (click)="edit.emit(l)"><i icon="Pencil"></i>ویرایش</button
+          ><button class="danger" (click)="remove(l)"><i icon="Trash2"></i>حذف</button>
+        </div>
+      </article>
+    } @empty {
+      <p class="card center">سرویسی برای نمایش وجود ندارد.</p>
+    }
+    <dialog class="viewer" #viewer (cancel)="viewer.close()">
+      <button aria-label="بستن" (click)="viewer.close()"><i icon="X"></i></button>
+      @if (image()) {
+        <img [src]="image()" alt="تصویر فاکتور" />
+      }
+    </dialog>
+  `,
+})
+export class Timeline {
+  s = inject(AssetStoreService);
+  j = inject(JalaliService);
+  toast = inject(Toast);
+  edit = output<ServiceLog>();
+  fa = fa;
+  unit = unit;
+  latin = latin;
+  year = signal('');
+  search = signal('');
+  tag = signal('');
+  image = signal('');
+  images = computed(
+    () =>
+      new Map(this.s.photos().map((p) => [p.id, 'data:' + p.mimeType + ';base64,' + p.dataBase64])),
+  );
+  names = computed(() => new Map(this.s.currentRules().map((r) => [r.id, r.title])));
+  years = computed(() =>
+    Array.from(new Set(this.s.currentLogs().map((l) => this.j.fromISO(l.date).jy))),
+  );
+  period = computed(() =>
+    this.s.currentLogs().filter((l) => !this.year() || this.j.fromISO(l.date).jy === +this.year()),
+  );
+  costs = computed(() =>
+    this.period().reduce(
+      (sum, l) => ({
+        parts: sum.parts + (l.partsCost ?? 0),
+        labor: sum.labor + (l.laborCost ?? 0),
+      }),
+      { parts: 0, labor: 0 },
+    ),
+  );
+  filtered = computed(() =>
+    this.period().filter(
+      (l) =>
+        (!this.tag() || l.ruleIds.includes(this.tag())) &&
+        latin([l.title, l.notes, l.providerName].join(' '))
+          .toLowerCase()
+          .includes(latin(this.search().trim()).toLowerCase()),
+    ),
+  );
+  async remove(l: ServiceLog) {
+    if (confirm('سرویس و عکس‌های آن حذف شوند؟'))
+      try {
+        await this.s.deleteLog(l.id);
+        if (!this.years().includes(+this.year())) this.year.set('');
+        this.toast.show('سرویس حذف شد');
+      } catch {
+        this.toast.show('حذف انجام نشد');
+      }
+  }
+}

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { Injectable } from '@angular/core';
 import { db } from '../db/negahdar.db';
 import { BackupEnvelope, SCHEMA_VERSION } from '../models/schema.models';
@@ -24,6 +25,19 @@ export class BackupService {
   }
   async download() {
     const backup = await this.snapshot();
+    if (Capacitor.isNativePlatform()) {
+      const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+      const { Share } = await import('@capacitor/share');
+      const path = backup.exportedAt.slice(0, 10) + '.negahdar.json';
+      const { uri } = await Filesystem.writeFile({
+        path,
+        directory: Directory.Cache,
+        data: JSON.stringify(backup),
+        encoding: Encoding.UTF8,
+      });
+      await Share.share({ title: 'پشتیبان نگهدار', files: [uri] });
+      return;
+    }
     const link = document.createElement('a');
     link.href = URL.createObjectURL(
       new Blob([JSON.stringify(backup)], { type: 'application/json' }),

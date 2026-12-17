@@ -1,0 +1,259 @@
+<main>
+  @if (failed()) {
+    <p class="card">دسترسی به حافظهٔ دستگاه ممکن نیست. تنظیمات مرورگر را بررسی کنید.</p>
+  } @else if (!ready()) {
+    <div class="center">در حال باز کردن نگهدار…</div>
+  } @else if (page === 'settings') {
+    <settings-page />
+  } @else if (page === 'assets' || !a()) {
+    <header class="row">
+      <div class="line">
+        <img src="icons/icon-96.png" class="logo" alt="" /><b class="brand">نگهدار</b>
+      </div>
+      <a class="icon" routerLink="/settings" aria-label="تنظیمات"><i icon="Settings"></i></a>
+    </header>
+    @if (!a()) {
+      <section class="welcome">
+        <div class="art">
+          <div class="orbit"></div>
+          <i icon="ShieldCheck"></i><span><i icon="Check"></i></span>
+        </div>
+        <h1>به نگهدار خوش آمدید</h1>
+        <p>سرویس‌ها، قطعات و هزینه‌های وسایلتان را یک‌جا نگه دارید.</p>
+      </section>
+      <h2>از کدام وسیله شروع کنیم؟</h2>
+      <button class="card choice" (click)="create(true)">
+        <span class="badge"><i icon="Car"></i></span
+        ><span>خودرو<small>با قالب آمادهٔ سرویس‌ها</small></span
+        ><i icon="ChevronLeft"></i>
+      </button>
+      <button class="card choice" (click)="create(false)">
+        <span class="badge amber"><i icon="Package"></i></span
+        ><span>وسیله دلخواه<small>دوچرخه، لوازم خانگی و…</small></span
+        ><i icon="ChevronLeft"></i>
+      </button>
+      <div class="center">
+        <small>اطلاعات فقط روی همین دستگاه ذخیره می‌شود.</small
+        ><a class="link" routerLink="/settings">بازیابی از فایل بکاپ</a>
+      </div>
+    } @else {
+      <div class="row">
+        <h1>همه وسایل</h1>
+        <button class="primary" (click)="open('choose')">+ افزودن وسیله جدید</button>
+      </div>
+      @for (c of cards(); track c.a.id) {
+        <section class="card">
+          <div class="line">
+            <span class="badge"
+              ><i [icon]="c.a.category === 'vehicle' ? 'Car' : 'Package'"></i
+            ></span>
+            <h2>{{ c.a.name }}</h2>
+          </div>
+          @if (c.a.usageUnit !== 'none') {
+            <p>{{ fa(c.a.currentUsage) }} {{ unit[c.a.usageUnit] }}</p>
+          }
+          <div class="wrap">
+            @for (g of c.counts; track g.id) {
+              @if (g.count) {
+                <span class="pill" [class]="g.id">{{ fa(g.count) }} {{ g.short }}</span>
+              }
+            }
+          </div>
+          <div class="grid2">
+            <a class="outline" [routerLink]="['/assets', c.a.id]">مشاهده داشبورد</a
+            ><button class="soft" (click)="fromList(c.a)">+ ثبت سریع</button>
+          </div>
+        </section>
+      }
+    }
+  } @else if (a(); as asset) {
+    <header class="stickyHead">
+      <div class="row">
+        <button class="switch" (click)="open('switch')">
+          <span>{{ asset.name }}</span
+          ><i icon="ChevronDown"></i>
+        </button>
+        <span class="offline">آفلاین</span
+        ><a class="icon" routerLink="/settings" aria-label="تنظیمات"><i icon="Settings"></i></a
+        ><button aria-label="گزینه‌ها" (click)="open('menu')">
+          <i icon="EllipsisVertical"></i>
+        </button>
+      </div>
+      @if (asset.usageUnit !== 'none') {
+        <div class="row meter">
+          <span
+            >کارکرد فعلی <b>{{ fa(asset.currentUsage) }} {{ unit[asset.usageUnit] }}</b></span
+          ><button (click)="edit(true)"><i icon="Pencil"></i>آپدیت</button>
+        </div>
+      }
+      <nav>
+        @for (label of ['رادار سلامت', 'شناسنامه', 'تاریخچه']; track label) {
+          <button [class.active]="tab() === $index" (click)="tab.set($index)">
+            <i [icon]="$index === 0 ? 'Activity' : $index === 1 ? 'NotebookText' : 'History'"></i
+            >{{ label }}
+          </button>
+        }
+      </nav>
+    </header>
+    @switch (tab()) {
+      @case (0) {
+        <div class="row">
+          <h2>
+            یادآورها <small>{{ fa(health().length) }} قانون</small>
+          </h2>
+          <button class="link" (click)="editRule()">+ افزودن قانون / یادآور</button>
+        </div>
+        @if (!health().length) {
+          <div class="card center">
+            <i icon="CalendarDays"></i>
+            <h3>هنوز یادآوری ندارید</h3>
+            <p>برای سرویس بعدی، فاصلهٔ زمانی یا کارکرد تعیین کنید.</p>
+          </div>
+        }
+        @for (g of grouped(); track g.id) {
+          <section class="radar" [class]="g.id">
+            <h3 class="group">{{ g.title }} · {{ fa(g.items.length) }}</h3>
+            @for (item of g.items; track item.rule.id) {
+              <article class="card">
+                <div class="row">
+                  <h3>{{ item.rule.title }}</h3>
+                  <button class="soft" (click)="quick(item.rule)">
+                    <i icon="Check"></i>انجام شد
+                  </button>
+                </div>
+                <p>{{ interval(item.rule) }}</p>
+                @if (item.status !== 'unset') {
+                  <progress max="100" [value]="item.progressPercent"></progress>
+                }
+                <div class="row">
+                  <small>
+                    @if (item.remainingUsage != null) {
+                      {{ left(item.remainingUsage, unit[asset.usageUnit]) }}
+                    }
+                    @if (item.remainingDays != null) {
+                      {{ left(item.remainingDays, 'روز') }}
+                    }
+                    @if (item.status === 'unset') {
+                      {{
+                        item.lastDate
+                          ? 'سرویس ثبت شده، فاصله یا کارکرد را تکمیل کنید'
+                          : 'هنوز سرویسی ثبت نشده'
+                      }}
+                    }
+                  </small>
+                  <button aria-label="ویرایش قانون" (click)="editRule(item.rule)">
+                    <i icon="Pencil"></i></button
+                  ><button aria-label="حذف قانون" (click)="deleteRule(item.rule)">
+                    <i icon="Trash2"></i>
+                  </button>
+                </div>
+              </article>
+            }
+          </section>
+        }
+      }
+      @case (1) {
+        <specs-page />
+      }
+      @case (2) {
+        <timeline-page (edit)="quick(undefined, $event)" />
+      }
+    }
+    <footer>
+      <button class="primary full" (click)="quick()">
+        <i icon="Plus"></i>ثبت سرویس / تعمیر جدید
+      </button>
+    </footer>
+  }
+  @if (modal() === 'log') {
+    <quick-log [existing]="edited" [selected]="selected" (close)="modal.set('')" />
+  } @else if (modal()) {
+    <sheet
+      [title]="
+        {
+          choose: 'افزودن وسیله',
+          new: 'وسیله جدید',
+          edit: 'ویرایش وسیله',
+          usage: 'به‌روزرسانی کارکرد',
+          switch: 'انتخاب وسیله',
+          menu: 'مدیریت وسیله',
+          rule: 'قانون سرویس',
+        }[modal()] || ''
+      "
+      (close)="modal.set('')"
+    >
+      @switch (modal()) {
+        @case ('switch') {
+          @for (v of s.assets(); track v.id) {
+            <button class="option" (click)="go('/assets/' + v.id)">
+              {{ v.name }}
+              @if (v.id === a().id) {
+                <i icon="Check"></i>
+              }
+            </button>
+          }
+          <button class="option" (click)="go('/assets')">همه وسایل</button
+          ><button class="link" (click)="open('choose')">+ افزودن وسیله جدید</button>
+        }
+        @case ('choose') {
+          <button class="option" (click)="create(true)"><i icon="Car"></i>خودرو (قالب آماده)</button
+          ><button class="option" (click)="create(false)">
+            <i icon="Package"></i>وسیله دلخواه
+          </button>
+        }
+        @case ('menu') {
+          <button class="option" (click)="edit()">ویرایش وسیله</button
+          ><button class="danger" (click)="removeAsset()">حذف وسیله</button>
+        }
+        @case ('rule') {
+          <label>عنوان<input [(ngModel)]="rule.title" /></label>
+          @if (a().usageUnit !== 'none') {
+            <label
+              >فاصله بر حسب {{ unit[a().usageUnit]
+              }}<input inputmode="decimal" [(ngModel)]="rule.intervalUsage"
+            /></label>
+          }
+          <div class="grid2">
+            <label>ماه (۳۰ روز)<input inputmode="numeric" [(ngModel)]="months" /></label
+            ><label>روز اضافه<input inputmode="numeric" [(ngModel)]="rule.intervalDays" /></label>
+          </div>
+          <label>فصل پیشنهادی<input [(ngModel)]="rule.seasonHint" /></label
+          ><label
+            >درصد هشدار<input inputmode="numeric" [(ngModel)]="rule.warningThresholdPercent"
+          /></label>
+          <button class="primary full" [disabled]="busy()" (click)="saveRule()">ذخیره قانون</button>
+        }
+        @default {
+          @if (modal() !== 'usage') {
+            <label>نام وسیله<input [(ngModel)]="draft.name" /></label>
+            @if (draft.category === 'general' || modal() === 'edit') {
+              <label
+                >واحد کارکرد<select [(ngModel)]="draft.usageUnit">
+                  <option value="none">ندارد (فقط تاریخ)</option>
+                  <option value="km">کیلومتر</option>
+                  <option value="hours">ساعت</option>
+                </select></label
+              >
+            } @else {
+              <p>۸ قانون آمادهٔ خودرو به رادار اضافه می‌شود.</p>
+            }
+          }
+          @if (draft.usageUnit !== 'none') {
+            <label
+              >کارکرد فعلی ({{ unit[draft.usageUnit] }})<input
+                inputmode="decimal"
+                [(ngModel)]="draft.currentUsage"
+            /></label>
+          }
+          <button class="primary full" [disabled]="busy()" (click)="saveAsset()">ذخیره</button>
+          @if (modal() === 'edit') {
+            <button class="danger" (click)="removeAsset()">حذف وسیله</button>
+          }
+        }
+      }
+    </sheet>
+  }
+  @if (toast.text()) {
+    <aside role="status">{{ toast.text() }}</aside>
+  }
+</main>
