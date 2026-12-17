@@ -3,19 +3,33 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
+import { UpdateCheckService } from './core/services/update-check.service';
 import { Asset, MaintenanceRule, ServiceLog } from './core/models/schema.models';
-import { fa, unit, parseNumber } from './core/services/numbers';
+import { fa, formatIntervalDays, parseNumber, unit } from './core/services/numbers';
+import { NumberInput } from './number-input';
 import { Icon, Sheet, Toast } from './ui';
 import { SettingsPage } from './settings';
 import { Specs } from './specs';
 import { Timeline } from './timeline';
 import { QuickLog } from './quick-log';
+
 @Component({
-  imports: [Icon, Sheet, FormsModule, RouterLink, SettingsPage, Specs, Timeline, QuickLog],
+  imports: [
+    Icon,
+    Sheet,
+    FormsModule,
+    RouterLink,
+    SettingsPage,
+    Specs,
+    Timeline,
+    QuickLog,
+    NumberInput,
+  ],
   templateUrl: './workspace.html',
 })
 export class Workspace {
   s = inject(AssetStoreService);
+  update = inject(UpdateCheckService);
   router = inject(Router);
   route = inject(ActivatedRoute);
   toast = inject(Toast);
@@ -31,7 +45,7 @@ export class Workspace {
   num = parseNumber;
   draft!: Asset;
   rule!: MaintenanceRule;
-  months = '';
+  months?: number;
   edited?: ServiceLog;
   selected?: MaintenanceRule;
   groups = [
@@ -58,6 +72,7 @@ export class Workspace {
       };
     }),
   );
+
   constructor() {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () =>
@@ -82,22 +97,27 @@ export class Workspace {
           return;
         }
         this.ready.set(true);
+        this.update.init();
       } catch {
         this.failed.set(true);
       }
     });
   }
+
   home() {
     return this.a() ? '/assets/' + this.a().id : '/';
   }
+
   go(url: string) {
     this.modal.set('');
     void this.router.navigateByUrl(url);
   }
+
   open(name: string) {
     this.toast.text.set('');
     this.modal.set(name);
   }
+
   create(vehicle: boolean) {
     this.draft = {
       ...stamp(),
@@ -109,10 +129,12 @@ export class Workspace {
     };
     this.open('new');
   }
+
   edit(usage = false) {
     this.draft = structuredClone(this.a());
     this.open(usage ? 'usage' : 'edit');
   }
+
   async run(work: () => Promise<void>, message: string) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -126,6 +148,7 @@ export class Workspace {
       this.busy.set(false);
     }
   }
+
   saveAsset() {
     const create = this.modal() === 'new';
     const a = {
@@ -151,6 +174,7 @@ export class Workspace {
       if (create) this.go('/assets/' + a.id);
     }, 'ذخیره شد');
   }
+
   removeAsset() {
     if (
       confirm(
@@ -164,19 +188,21 @@ export class Workspace {
         await this.router.navigateByUrl(this.home(), { replaceUrl: true });
       }, 'وسیله حذف شد');
   }
+
   editRule(r?: MaintenanceRule) {
-    this.months = '';
+    this.months = undefined;
     this.rule = r
       ? { ...r }
       : { ...stamp(), assetId: this.a().id, title: '', warningThresholdPercent: 85 };
     this.open('rule');
   }
+
   saveRule() {
-    const r = this.rule,
-      m = this.num(this.months) ?? 0,
-      d = this.num(r.intervalDays) ?? 0,
-      t = this.num(r.warningThresholdPercent) ?? 85,
-      u = this.a().usageUnit === 'none' ? undefined : this.num(r.intervalUsage);
+    const r = this.rule;
+    const m = this.num(this.months) ?? 0;
+    const d = this.num(r.intervalDays) ?? 0;
+    const t = this.num(r.warningThresholdPercent) ?? 85;
+    const u = this.a().usageUnit === 'none' ? undefined : this.num(r.intervalUsage);
     if (
       !r.title.trim() ||
       !Number.isInteger(m) ||
@@ -197,31 +223,35 @@ export class Workspace {
       'قانون ذخیره شد',
     );
   }
+
   deleteRule(r: MaintenanceRule) {
     if (confirm('قانون «' + r.title + '» حذف شود؟ سوابق سرویس باقی می‌مانند.'))
       void this.run(() => this.s.deleteRule(r.id), 'قانون حذف شد');
   }
+
   interval(r: MaintenanceRule) {
-    return (
-      [
-        r.intervalUsage && this.a().usageUnit !== 'none'
-          ? fa(r.intervalUsage) + ' ' + unit[this.a().usageUnit]
-          : '',
-        r.intervalDays ? fa(r.intervalDays) + ' روز' : '',
-        r.seasonHint,
-      ]
-        .filter(Boolean)
-        .join(' یا ') || 'بدون فاصلهٔ تعیین‌شده'
-    );
+    const schedule = [
+      r.intervalUsage && this.a().usageUnit !== 'none'
+        ? fa(r.intervalUsage) + ' ' + unit[this.a().usageUnit]
+        : '',
+      r.intervalDays ? formatIntervalDays(r.intervalDays) : '',
+    ]
+      .filter(Boolean)
+      .join(' یا ');
+    const base = schedule ? 'هر ' + schedule : '';
+    return [base, r.seasonHint].filter(Boolean).join(' · ');
   }
+
   left(value: number, u: string) {
     return fa(Math.abs(value)) + ' ' + u + (value < 0 ? ' گذشته' : ' مانده');
   }
+
   quick(rule?: MaintenanceRule, log?: ServiceLog) {
     this.selected = rule;
     this.edited = log;
     this.open('log');
   }
+
   async fromList(a: Asset) {
     await this.s.select(a.id);
     this.quick();

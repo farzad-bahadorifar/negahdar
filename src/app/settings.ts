@@ -1,9 +1,13 @@
+import { Capacitor } from '@capacitor/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { APP_CONFIG } from './core/config/app.config';
 import { AssetStoreService, Theme } from './core/services/asset-store.service';
-import { fa } from './core/services/numbers';
+import { UpdateCheckService } from './core/services/update-check.service';
+import { fa, toPersianDigits } from './core/services/numbers';
 import { SCHEMA_VERSION } from './core/models/schema.models';
 import { Icon, Toast } from './ui';
+
 @Component({
   selector: 'settings-page',
   imports: [Icon, RouterLink],
@@ -16,7 +20,7 @@ import { Icon, Toast } from './ui';
       <h2>ظاهر برنامه</h2>
       <nav>
         @for (t of themes; track t.value) {
-          <button [class.active]="s.theme() === t.value" (click)="theme(t.value)">
+          <button type="button" [class.active]="s.theme() === t.value" (click)="theme(t.value)">
             <i [icon]="t.icon"></i>{{ t.label }}
           </button>
         }
@@ -29,30 +33,82 @@ import { Icon, Toast } from './ui';
       </div>
       <div class="stats">
         @for (x of counts(); track x.label) {
-          <span
-            >{{ x.label }}<b>{{ fa(x.n) }}</b></span
-          >
+          <span>
+            {{ x.label }}<b>{{ fa(x.n) }}</b>
+          </span>
         }
       </div>
       <p>
-        حجم تقریبی داده‌ها <b dir="ltr">{{ size() }}</b>
+        حجم تقریبی داده‌ها <b>{{ size() }}</b>
       </p>
     </section>
     <section class="card">
       <h2>بکاپ و بازیابی آفلاین</h2>
       <p>فایل بکاپ شامل عکس‌ها و اطلاعات شخصی شماست و رمزگذاری نمی‌شود.</p>
-      <button class="primary full" [disabled]="busy()" (click)="download()">
+      <button type="button" class="primary full" [disabled]="busy()" (click)="download()">
         <i icon="Download"></i>دانلود فایل بکاپ کامل
       </button>
-      <small dir="ltr">.negahdar.json</small>
-      <label class="outline"
-        ><i icon="Upload"></i>بازیابی از فایل بکاپ<input
+      <label class="outline full">
+        <i icon="Upload"></i>بازیابی از فایل بکاپ
+        <input
           type="file"
           hidden
-          accept=".json,application/json"
+          accept=".json,application/json,text/plain,*/*"
           [disabled]="busy()"
           (change)="restore($any($event.target))"
-      /></label>
+        />
+      </label>
+      <small class="helper-caption">
+        فرمت پشتیبانی‌شده: فایل بکاپ نگهدار (<span dir="ltr">.json</span>)
+      </small>
+    </section>
+    <section class="card">
+      <div class="row">
+        <h2>بروزرسانی برنامه</h2>
+        <span class="pill ok">نسخه فعلی: {{ version }}</span>
+      </div>
+      @if (update.availableRelease(); as rel) {
+        <div class="update-card">
+          <strong
+            >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
+            >) منتشر شده است</strong
+          >
+          <p>
+            نصب نسخه جدید امضاشده روی نسخه فعلی بدون پاک شدن اطلاعات انجام می‌شود؛ برای اطمینان
+            می‌توانید قبل از نصب یک بکاپ بگیرید.
+          </p>
+          <a
+            class="primary full"
+            [href]="rel.downloadUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <i icon="ExternalLink"></i>دریافت نسخه جدید از گیتهاب
+          </a>
+        </div>
+      }
+      @if (update.webUpdateReady()) {
+        <button type="button" class="soft full" (click)="update.reloadWebApp()">
+          <i icon="RotateCw"></i>نسخه جدید وب آماده است — بارگذاری مجدد
+        </button>
+      }
+      <button
+        type="button"
+        class="outline full"
+        [disabled]="update.checking()"
+        (click)="update.checkManual()"
+      >
+        <i icon="RefreshCw"></i>
+        {{ update.checking() ? 'در حال بررسی…' : 'بررسی بروزرسانی' }}
+      </button>
+      @if (update.statusMessage()) {
+        <small class="helper-caption">{{ update.statusMessage() }}</small>
+      }
+      @if (!isNative) {
+        <a class="link full" [href]="releasesUrl" target="_blank" rel="noopener noreferrer">
+          <i icon="Smartphone"></i>دریافت نسخه اندروید (APK) از GitHub Releases
+        </a>
+      }
     </section>
     <section class="card">
       <h2>همگام‌سازی بین دستگاه‌ها</h2>
@@ -69,24 +125,25 @@ import { Icon, Toast } from './ui';
       <p>اتصال به سرویس‌های دیگر هنوز فعال نیست. اطلاعات از دستگاه خارج نمی‌شود.</p>
     </section>
     <div class="center">
-      <a
-        class="link"
-        href="https://github.com/farzad-bahadorifar/negahdar"
-        target="_blank"
-        rel="noopener"
-        >کد متن‌باز نگهدار در GitHub</a
-      ><small>نسخهٔ {{ version }}</small>
+      <a class="link" [href]="repoUrl" target="_blank" rel="noopener noreferrer">
+        کد متن‌باز نگهدار در GitHub
+      </a>
+      <small>نسخهٔ {{ version }}</small>
     </div>
   `,
 })
 export class SettingsPage {
   s = inject(AssetStoreService);
+  update = inject(UpdateCheckService);
   router = inject(Router);
   toast = inject(Toast);
   busy = signal(false);
   fa = fa;
   schema = SCHEMA_VERSION;
-  version = '۰٫۲٫۰';
+  version = toPersianDigits(APP_CONFIG.version).replace(/\./g, '٫');
+  repoUrl = APP_CONFIG.repoUrl;
+  releasesUrl = APP_CONFIG.releasesUrl;
+  isNative = Capacitor.isNativePlatform();
   themes = [
     { value: 'light', label: 'روشن', icon: 'Sun' },
     { value: 'dark', label: 'تیره', icon: 'Moon' },
@@ -108,10 +165,12 @@ export class SettingsPage {
     const bytes = new Blob([
       JSON.stringify([this.s.assets(), this.s.rules(), this.s.logs(), this.s.photos()]),
     ]).size;
+    if (bytes === 0) return '۰ کیلوبایت';
     return bytes < 1048576
-      ? fa(Math.ceil(bytes / 1024)) + ' KB'
-      : fa(Math.round(bytes / 10485.76) / 100) + ' MB';
+      ? fa(Math.ceil(bytes / 1024)) + ' کیلوبایت'
+      : fa(Math.round(bytes / 10485.76) / 100) + ' مگابایت';
   });
+
   async theme(t: Theme) {
     try {
       await this.s.setTheme(t);
@@ -119,6 +178,7 @@ export class SettingsPage {
       this.toast.show('ذخیرهٔ ظاهر انجام نشد');
     }
   }
+
   async download() {
     this.busy.set(true);
     try {
@@ -130,6 +190,7 @@ export class SettingsPage {
       this.busy.set(false);
     }
   }
+
   async restore(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;

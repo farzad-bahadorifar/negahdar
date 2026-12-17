@@ -3,50 +3,56 @@ import {
   ElementRef,
   Injectable,
   Input,
-  inject,
-  signal,
-  output,
-  afterNextRender,
   OnChanges,
+  afterNextRender,
+  inject,
+  output,
+  signal,
 } from '@angular/core';
 import {
-  createElement,
+  Activity,
+  ArrowRight,
+  CalendarDays,
+  Camera,
   Car,
-  Package,
-  Settings,
+  Check,
   ChevronDown,
   ChevronLeft,
-  Plus,
-  ArrowRight,
-  EllipsisVertical,
-  Pencil,
-  Trash2,
-  Check,
   Clipboard,
-  Copy,
-  History,
-  ScanLine,
-  ShieldCheck,
-  ImagePlus,
-  Download,
-  Upload,
-  X,
   Cloud,
-  HardDrive,
-  Sun,
-  Moon,
-  Monitor,
-  ReceiptText,
-  Search,
-  Activity,
-  NotebookText,
-  Layers,
-  CalendarDays,
+  Copy,
+  Download,
+  EllipsisVertical,
+  ExternalLink,
   Gauge,
-  Camera,
-  Wallet,
+  HardDrive,
+  History,
+  ImagePlus,
   Info,
+  Layers,
+  Monitor,
+  Moon,
+  NotebookText,
+  Package,
+  Pencil,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  RotateCw,
+  ScanLine,
+  Search,
+  Settings,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Sun,
+  Trash2,
+  Upload,
+  Wallet,
+  X,
+  createElement,
 } from 'lucide';
+
 const icons = {
   Car,
   Package,
@@ -83,7 +89,13 @@ const icons = {
   Camera,
   Wallet,
   Info,
+  RefreshCw,
+  RotateCw,
+  Sparkles,
+  ExternalLink,
+  Smartphone,
 };
+
 @Component({ selector: 'i[icon]', template: '' })
 export class Icon implements OnChanges {
   @Input({ required: true }) icon!: keyof typeof icons;
@@ -94,6 +106,7 @@ export class Icon implements OnChanges {
     this.el.nativeElement.replaceChildren(svg);
   }
 }
+
 @Injectable({ providedIn: 'root' })
 export class Toast {
   text = signal('');
@@ -112,6 +125,7 @@ export class Toast {
     }
   }
 }
+
 @Component({
   selector: 'sheet',
   imports: [Icon],
@@ -120,14 +134,21 @@ export class Toast {
     (click)="outside($event)"
     aria-labelledby="sheet-title"
   >
-    <section>
+    <div class="sheet-shell">
       <div class="row heading">
-        <h2 id="sheet-title">{{ title }}</h2>
-        <button aria-label="بستن" (click)="close.emit()"><i icon="X"></i></button>
+        <h2 id="sheet-title" class="text-start">{{ title }}</h2>
+        <button type="button" class="close-btn" aria-label="بستن" (click)="close.emit()">
+          <i icon="X"></i>
+        </button>
       </div>
-      <ng-content />
-      <div class="error" role="alert">{{ toast.text() }}</div>
-    </section>
+      <div class="sheet-body">
+        <ng-content />
+        <div class="error" role="alert">{{ toast.text() }}</div>
+      </div>
+      <div class="sheet-footer">
+        <ng-content select="[sheet-footer]" />
+      </div>
+    </div>
   </dialog>`,
 })
 export class Sheet {

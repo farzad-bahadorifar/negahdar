@@ -5,6 +5,7 @@ import { JalaliService } from './core/services/jalali.service';
 import { fa, unit, latin } from './core/services/numbers';
 import { ServiceLog } from './core/models/schema.models';
 import { Icon, Toast } from './ui';
+
 @Component({
   selector: 'timeline-page',
   imports: [FormsModule, Icon],
@@ -21,18 +22,21 @@ import { Icon, Toast } from './ui';
       </div>
       <strong>{{ fa(costs().parts + costs().labor) }} <small>تومان</small></strong>
       <div class="grid2">
-        <span
-          >هزینه قطعات<b>{{ fa(costs().parts) }}</b></span
-        ><span
-          >اجرت و کار<b>{{ fa(costs().labor) }}</b></span
-        >
+        <span>
+          هزینه قطعات
+          <b>{{ fa(costs().parts) }} تومان</b>
+        </span>
+        <span>
+          اجرت و کار
+          <b>{{ fa(costs().labor) }} تومان</b>
+        </span>
       </div>
     </section>
     <input type="search" [(ngModel)]="search" placeholder="جستجو در عنوان، یادداشت و تعمیرکار" />
-    <div class="chips">
-      <button class="chip" [class.chosen]="!tag()" (click)="tag.set('')">همه</button>
+    <div class="chips scrollbar-none">
+      <button type="button" class="chip" [class.chosen]="!tag()" (click)="tag.set('')">همه</button>
       @for (r of s.currentRules(); track r.id) {
-        <button class="chip" [class.chosen]="tag() === r.id" (click)="tag.set(r.id)">
+        <button type="button" class="chip" [class.chosen]="tag() === r.id" (click)="tag.set(r.id)">
           {{ r.title }}
         </button>
       }
@@ -52,8 +56,8 @@ import { Icon, Toast } from './ui';
           }
         </div>
         @if (l.partsCost != null || l.laborCost != null) {
-          <p>قطعات {{ fa(l.partsCost ?? 0) }} · اجرت {{ fa(l.laborCost ?? 0) }}</p>
-          <b>{{ fa((l.partsCost ?? 0) + (l.laborCost ?? 0)) }} تومان</b>
+          <p>قطعات {{ fa(l.partsCost ?? 0) }} تومان · اجرت {{ fa(l.laborCost ?? 0) }} تومان</p>
+          <b>جمع کل: {{ fa((l.partsCost ?? 0) + (l.laborCost ?? 0)) }} تومان</b>
         }
         <p>{{ l.brand }} {{ l.partCode }}</p>
         <p>
@@ -67,21 +71,23 @@ import { Icon, Toast } from './ui';
         <p class="pre">{{ l.notes }}</p>
         <div class="wrap">
           @for (id of l.attachmentIds; track id) {
-            <button (click)="image.set(images().get(id) || ''); viewer.showModal()">
+            <button type="button" (click)="image.set(images().get(id) || ''); viewer.showModal()">
               <img class="thumb" [src]="images().get(id)" alt="نمایش عکس" />
             </button>
           }
         </div>
         <div class="line">
-          <button class="link" (click)="edit.emit(l)"><i icon="Pencil"></i>ویرایش</button
-          ><button class="danger" (click)="remove(l)"><i icon="Trash2"></i>حذف</button>
+          <button type="button" class="link" (click)="edit.emit(l)">
+            <i icon="Pencil"></i>ویرایش
+          </button>
+          <button type="button" class="danger" (click)="remove(l)"><i icon="Trash2"></i>حذف</button>
         </div>
       </article>
     } @empty {
       <p class="card center">سرویسی برای نمایش وجود ندارد.</p>
     }
     <dialog class="viewer" #viewer (cancel)="viewer.close()">
-      <button aria-label="بستن" (click)="viewer.close()"><i icon="X"></i></button>
+      <button type="button" aria-label="بستن" (click)="viewer.close()"><i icon="X"></i></button>
       @if (image()) {
         <img [src]="image()" alt="تصویر فاکتور" />
       }
@@ -129,6 +135,7 @@ export class Timeline {
           .includes(latin(this.search().trim()).toLowerCase()),
     ),
   );
+
   async remove(l: ServiceLog) {
     if (confirm('سرویس و عکس‌های آن حذف شوند؟'))
       try {

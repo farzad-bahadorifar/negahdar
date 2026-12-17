@@ -1,0 +1,104 @@
+name: Release Negahdar APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'تگ نسخه برای انتشار (مثلاً v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run build:web
+      - run: node scripts/icons.mjs
+      - run: npx capacitor-assets generate --android
+      - run: node scripts/verify-icons.mjs
+      - run: npx cap sync android
+      - id: build_apk
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TAG: ${{ github.ref_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_TAG}"
+          TAG="${TAG#refs/tags/}"
+          if [ -z "$TAG" ]; then
+            echo "::error::Release tag is empty."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_PATH"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_PATH"
+            (cd android && ./gradlew assembleRelease)
+            APK_NAME="negahdar-${TAG}-release.apk"
+            cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets are missing; building unsigned debug APK fallback."
+            (cd android && ./gradlew assembleDebug)
+            APK_NAME="negahdar-${TAG}-debug-unsigned.apk"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build_apk.outputs.tag }}
+          APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
+          SIGNED: ${{ steps.build_apk.outputs.signed }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## نگهدار ($TAG)"
+            echo ""
+            echo "- نسخهٔ وب (PWA): https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+            echo "- تمام اطلاعات شما فقط به صورت محلی در حافظهٔ دستگاه (IndexedDB) نگهداری می‌شود."
+            if [ "$SIGNED" = "true" ]; then
+              echo "- فایل نصبی اندروید (\`$APK_NAME\`) به صورت رسمی امضاشده (Release) است و می‌توانید آن را روی نسخهٔ قبلی بدون پاک شدن اطلاعات نصب کنید."
+            else
+              echo "- ⚠️ **توجه:** این بیلد به دلیل ثبت نشدن Secretهای امضای اندروید به صورت موقت با کلید Debug ساخته شده است."
+            fi
+            echo "- پیشنهاد می‌شود پیش از بروزرسانی، از بخش تنظیمات یک فایل بکاپ (\`.negahdar.json\`) تهیه کنید."
+          } > "$RUNNER_TEMP/release-notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+            gh release edit "$TAG" --title "نگهدار $TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$TAG" "$APK_NAME" --target "$TARGET_SHA" --title "نگهدار $TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi

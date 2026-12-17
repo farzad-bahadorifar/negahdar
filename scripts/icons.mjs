@@ -20,9 +20,9 @@ await render('assets/splash.png', 2732, svg, 0.23);
 await mkdir('public/icons', { recursive: true });
 const icons = [];
 for (const size of [72, 96, 128, 144, 152, 192, 384, 512]) {
-  const src = 'icons/icon-' + size + '.png';
-  await render('public/' + src, size);
-  icons.push({ src, sizes: size + 'x' + size, type: 'image/png', purpose: 'any' });
+  const file = 'icons/icon-' + size + '.png';
+  await render('public/' + file, size);
+  icons.push({ src: './' + file, sizes: size + 'x' + size, type: 'image/png', purpose: 'any' });
 }
 await writeFile(
   'public/manifest.webmanifest',

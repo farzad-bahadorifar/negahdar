@@ -1,10 +1,13 @@
-name: Negahdar
+name: Negahdar CI
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   web-build:
     runs-on: ubuntu-latest
@@ -22,6 +25,7 @@ jobs:
           name: negahdar-web
           path: dist/negahdar/browser
           if-no-files-found: error
+
   android-apk:
     runs-on: ubuntu-latest
     steps:
@@ -36,16 +40,41 @@ jobs:
           java-version: 21
       - uses: android-actions/setup-android@v3
       - run: npm ci
+      - run: npm test -- --watch=false
       - run: npm run build:web
       - run: node scripts/icons.mjs
       - run: npx capacitor-assets generate --android
       - run: node scripts/verify-icons.mjs
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug
-        working-directory: android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk negahdar-debug.apk
+      - id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_PATH"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_PATH"
+            (cd android && ./gradlew assembleRelease)
+            cp android/app/build/outputs/apk/release/app-release.apk negahdar-release.apk
+            echo "artifact_name=negahdar-release" >> "$GITHUB_OUTPUT"
+            echo "apk_path=negahdar-release.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Signing secrets not configured yet; building debug APK fallback."
+            (cd android && ./gradlew assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk negahdar-debug.apk
+            echo "artifact_name=negahdar-debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=negahdar-debug.apk" >> "$GITHUB_OUTPUT"
+          fi
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: negahdar-debug
-          path: negahdar-debug.apk
+          name: ${{ steps.apk.outputs.artifact_name }}
+          path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error

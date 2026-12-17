@@ -2,15 +2,21 @@
   <h3>چی انجام شد؟</h3>
   <div class="wrap">
     @for (r of rules; track r.id) {
-      <button class="chip" [class.chosen]="entry.ruleIds.includes(r.id)" (click)="toggle(r.id)">
+      <button
+        type="button"
+        class="chip"
+        [class.chosen]="entry.ruleIds.includes(r.id)"
+        (click)="toggle(r.id)"
+      >
         {{ r.title }}
       </button>
     }
-    <button class="link" (click)="adding = !adding">+ مورد جدید</button>
+    <button type="button" class="link" (click)="adding = !adding">+ مورد جدید</button>
   </div>
   @if (adding) {
     <div class="line">
       <input placeholder="نام مورد جدید" [(ngModel)]="newTitle" (keydown.enter)="add()" /><button
+        type="button"
         class="soft"
         (click)="add()"
       >
@@ -26,8 +32,10 @@
   /></label>
   <div class="row">
     <h3>تاریخ شمسی</h3>
-    <button class="soft" (click)="day(0)">امروز</button
-    ><button class="soft" (click)="day(-1)">دیروز</button>
+    <div class="line">
+      <button type="button" class="soft" (click)="day(0)">امروز</button>
+      <button type="button" class="soft" (click)="day(-1)">دیروز</button>
+    </div>
   </div>
   <div class="date">
     <select aria-label="روز" [(ngModel)]="date.jd">
@@ -48,25 +56,51 @@
   </div>
   @if (a.usageUnit !== 'none') {
     <label
-      >کارکرد هنگام سرویس ({{ unit[a.usageUnit] }})<input
-        inputmode="decimal"
-        [(ngModel)]="usageText"
+      >کارکرد هنگام سرویس
+      <number-input
+        [unitLabel]="unit[a.usageUnit]"
+        [allowDecimal]="true"
+        placeholder="مثلاً ۷۸٬۳۵۰"
+        [(ngModel)]="entry.usageAtService"
         (ngModelChange)="usage($event)"
-    /></label>
+      />
+    </label>
     <label class="line"
       ><input type="checkbox" [(ngModel)]="update" />کارکرد اصلی وسیله هم به این عدد به‌روزرسانی
       شود</label
     >
   }
   <h3>هزینه‌ها <small>اختیاری، به تومان</small></h3>
-  <div class="grid2">
-    <label>هزینه قطعات<input inputmode="numeric" [(ngModel)]="entry.partsCost" /></label
-    ><label>اجرت و کار<input inputmode="numeric" [(ngModel)]="entry.laborCost" /></label>
+  <div class="cost-grid">
+    <label
+      >هزینه قطعات
+      <number-input
+        unitLabel="تومان"
+        [currencyHint]="true"
+        placeholder="۰"
+        [(ngModel)]="entry.partsCost"
+      />
+    </label>
+    <label
+      >اجرت و کار
+      <number-input
+        unitLabel="تومان"
+        [currencyHint]="true"
+        placeholder="۰"
+        [(ngModel)]="entry.laborCost"
+      />
+    </label>
   </div>
-  <p>
-    جمع کل <b>{{ fa((num(entry.partsCost) || 0) + (num(entry.laborCost) || 0)) }} تومان</b>
-  </p>
-  <label class="outline"
+  <div class="total-bar">
+    <div class="row">
+      <span>جمع کل</span>
+      <strong>{{ fa(totalCost()) }} تومان</strong>
+    </div>
+    @if (totalCostHint()) {
+      <small>{{ totalCostHint() }}</small>
+    }
+  </div>
+  <label class="outline full"
     ><i icon="ImagePlus"></i>عکس فاکتور / قطعه<input
       hidden
       type="file"
@@ -77,7 +111,7 @@
   /></label>
   <div class="wrap">
     @for (p of photos(); track p.id) {
-      <button (click)="remove(p)" aria-label="حذف عکس">
+      <button type="button" class="photo-chip" (click)="remove(p)" aria-label="حذف عکس">
         <img
           class="thumb"
           [src]="'data:' + p.mimeType + ';base64,' + p.dataBase64"
@@ -96,11 +130,16 @@
       ><input type="checkbox" [(ngModel)]="savePart" />ذخیره این قطعه در شناسنامه؟</label
     >
     <label>نام تعمیرکار یا مرکز<input [(ngModel)]="entry.providerName" /></label
-    ><label>تلفن<input type="tel" [(ngModel)]="entry.providerPhone" /></label
+    ><label
+      >تلفن<input
+        type="tel"
+        dir="ltr"
+        class="text-start"
+        [(ngModel)]="entry.providerPhone" /></label
     ><label>یادداشت<textarea [(ngModel)]="entry.notes"></textarea></label>
   </details>
-  <div class="save">
-    <button class="primary full" [disabled]="busy()" (click)="save()">
+  <div sheet-footer>
+    <button type="button" class="primary full" [disabled]="busy()" (click)="save()">
       {{ busy() ? 'در حال پردازش…' : 'ذخیره سرویس' }}
     </button>
   </div>

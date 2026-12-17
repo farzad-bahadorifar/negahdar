@@ -1,5 +1,6 @@
 import { RadarService } from './radar.service';
 import { MaintenanceRule, ServiceLog } from '../models/schema.models';
+import { vehicleTemplate } from '../templates/asset-templates';
 const radar = new RadarService();
 const rule: MaintenanceRule = {
   id: 'r',
@@ -42,4 +43,50 @@ describe('RadarService', () => {
       radar.calculate(rule, [{ ...log, date: '2026-01-02', usageAtService: 100 }, log], 101, now)
         .status,
     ).toBe('ok'));
+  it('seeds realistic vehicle template intervals while keeping initial status unset', () => {
+    const template = vehicleTemplate('11111111-1111-4111-8111-111111111111');
+    expect(template.rules).toHaveLength(8);
+    expect(template.rules.every((r) => radar.calculate(r, [], 50000, now).status === 'unset')).toBe(
+      true,
+    );
+
+    const byTitle = new Map(template.rules.map((r) => [r.title, r]));
+    expect(byTitle.get('روغن موتور و فیلترها')).toMatchObject({
+      intervalUsage: 5000,
+      intervalDays: 180,
+    });
+    expect(byTitle.get('تسمه تایم')).toMatchObject({
+      intervalUsage: 50000,
+      intervalDays: 1080,
+    });
+    expect(byTitle.get('لنت ترمز جلو')).toMatchObject({ intervalUsage: 25000 });
+    expect(byTitle.get('دیسک و صفحه کلاچ')).toMatchObject({ intervalUsage: 80000 });
+    expect(byTitle.get('واسکازین گیربکس')).toMatchObject({
+      intervalUsage: 50000,
+      intervalDays: 1080,
+    });
+    expect(byTitle.get('چک کردن ضدیخ رادیاتور')).toMatchObject({
+      intervalDays: 365,
+      seasonHint: 'قبل از سرمای زمستان (آبان)',
+    });
+    expect(byTitle.get('تمیز کردن راه آب زیر برف‌پاک‌کن')).toMatchObject({
+      intervalDays: 365,
+      seasonHint: 'ابتدای پاییز',
+    });
+    expect(byTitle.get('بیمه و معاینه فنی')).toMatchObject({ intervalDays: 365 });
+
+    const oilRule = byTitle.get('روغن موتور و فیلترها')!;
+    const oilLog: ServiceLog = {
+      ...log,
+      assetId: oilRule.assetId,
+      ruleIds: [oilRule.id],
+      date: '2026-01-01',
+      usageAtService: 10000,
+    };
+    expect(radar.calculate(oilRule, [oilLog], 14300, new Date(2026, 0, 10))).toMatchObject({
+      status: 'soon',
+      remainingUsage: 700,
+    });
+    expect(radar.calculate(oilRule, [oilLog], 15000, new Date(2026, 0, 10)).status).toBe('overdue');
+  });
 });

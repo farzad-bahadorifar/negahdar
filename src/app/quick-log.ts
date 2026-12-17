@@ -4,11 +4,13 @@ import { AssetStoreService, stamp } from './core/services/asset-store.service';
 import { Attachment, MaintenanceRule, ServiceLog } from './core/models/schema.models';
 import { JalaliService } from './core/services/jalali.service';
 import { compressImage } from './core/services/compress-image';
-import { fa, latin, parseNumber, unit } from './core/services/numbers';
+import { fa, formatReadableCurrency, latin, parseNumber, unit } from './core/services/numbers';
+import { NumberInput } from './number-input';
 import { Icon, Sheet, Toast } from './ui';
+
 @Component({
   selector: 'quick-log',
-  imports: [FormsModule, Sheet, Icon],
+  imports: [FormsModule, Sheet, Icon, NumberInput],
   templateUrl: './quick-log.html',
 })
 export class QuickLog {
@@ -34,7 +36,6 @@ export class QuickLog {
   };
   photos = signal<Attachment[]>([]);
   busy = signal(false);
-  usageText = '';
   rules = this.s.currentRules();
   added: MaintenanceRule[] = [];
   newTitle = '';
@@ -42,36 +43,44 @@ export class QuickLog {
   auto = true;
   update = false;
   savePart = false;
+
   ngOnInit() {
     if (this.existing) {
       this.entry = structuredClone(this.existing);
-      this.usageText = String(this.entry.usageAtService ?? '');
       this.auto = false;
       this.date = this.j.fromISO(this.entry.date);
       if (!this.years.includes(this.date.jy)) this.years.push(this.date.jy);
       this.photos.set(this.s.photos().filter((p) => p.logId === this.entry.id));
-    } else if (this.selected) this.toggle(this.selected.id);
+    } else if (this.selected) {
+      this.toggle(this.selected.id);
+    }
   }
+
   get days() {
     return Array.from({ length: this.j.days(this.date.jy, this.date.jm) }, (_, i) => i + 1);
   }
+
   adjust() {
     this.date.jd = Math.min(this.date.jd, this.days.length);
   }
+
   day(n: number) {
     this.date = this.j.fromISO(this.j.today(n));
   }
+
   titles() {
     return this.rules
       .filter((r) => this.entry.ruleIds.includes(r.id))
       .map((r) => r.title)
       .join('، ');
   }
+
   toggle(id: string) {
     const ids = this.entry.ruleIds;
     this.entry.ruleIds = ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
     if (this.auto) this.entry.title = this.titles();
   }
+
   add() {
     if (!this.newTitle.trim()) return;
     const r = {
@@ -86,10 +95,19 @@ export class QuickLog {
     this.newTitle = '';
     this.adding = false;
   }
-  usage(value: string) {
-    const usage = parseNumber(value);
-    this.update = (usage ?? -1) > (this.a.currentUsage ?? -1);
+
+  usage(value?: number) {
+    this.update = (value ?? -1) > (this.a.currentUsage ?? -1);
   }
+
+  totalCost() {
+    return (this.num(this.entry.partsCost) || 0) + (this.num(this.entry.laborCost) || 0);
+  }
+
+  totalCostHint() {
+    return formatReadableCurrency(this.totalCost());
+  }
+
   async attach(input: HTMLInputElement) {
     this.busy.set(true);
     try {
@@ -104,16 +122,18 @@ export class QuickLog {
       this.busy.set(false);
     }
   }
+
   remove(p: Attachment) {
     this.photos.update((arr) => arr.filter((x) => x !== p));
   }
+
   async save() {
-    const e = this.entry,
-      title = e.title.trim() || this.titles();
+    const e = this.entry;
+    const title = e.title.trim() || this.titles();
     if (!title) return this.toast.show('یک مورد انتخاب کنید یا عنوان بنویسید');
-    const partsCost = parseNumber(e.partsCost),
-      laborCost = parseNumber(e.laborCost),
-      usageAtService = parseNumber(this.usageText);
+    const partsCost = parseNumber(e.partsCost);
+    const laborCost = parseNumber(e.laborCost);
+    const usageAtService = this.a.usageUnit === 'none' ? undefined : parseNumber(e.usageAtService);
     if ([partsCost, laborCost, usageAtService].some(Number.isNaN))
       return this.toast.show('اعداد واردشده معتبر نیستند');
     if (
