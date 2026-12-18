@@ -10,6 +10,7 @@ export const asset = z.object({
   category: z.enum(['vehicle', 'general']),
   usageUnit: z.enum(['none', 'km', 'hours']),
   currentUsage: amount,
+  photoBase64: text.optional(),
   specs: z.array(z.object({ key: text, value: text })),
   parts: z.array(
     z.object({

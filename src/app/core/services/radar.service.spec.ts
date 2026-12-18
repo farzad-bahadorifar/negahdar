@@ -43,9 +43,19 @@ describe('RadarService', () => {
       radar.calculate(rule, [{ ...log, date: '2026-01-02', usageAtService: 100 }, log], 101, now)
         .status,
     ).toBe('ok'));
-  it('seeds realistic vehicle template intervals while keeping initial status unset', () => {
+  it('seeds realistic vehicle template intervals in ergonomic frequency order while keeping initial status unset', () => {
     const template = vehicleTemplate('11111111-1111-4111-8111-111111111111');
     expect(template.rules).toHaveLength(8);
+    expect(template.rules.map((r) => r.title)).toEqual([
+      'روغن موتور و فیلترها',
+      'لنت ترمز جلو',
+      'چک کردن ضدیخ رادیاتور',
+      'تمیز کردن راه آب زیر برف‌پاک‌کن',
+      'بیمه و معاینه فنی',
+      'تسمه تایم',
+      'واسکازین گیربکس',
+      'دیسک و صفحه کلاچ',
+    ]);
     expect(template.rules.every((r) => radar.calculate(r, [], 50000, now).status === 'unset')).toBe(
       true,
     );

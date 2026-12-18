@@ -1,13 +1,13 @@
 {
-  "name": "نگهدار",
-  "short_name": "نگهدار",
+  "name": "negahdar",
+  "short_name": "negahdar",
   "dir": "rtl",
   "lang": "fa",
   "theme_color": "#0F766E",
   "background_color": "#0F766E",
   "display": "standalone",
   "scope": "./",
-  "start_url": "./",
+  "start_url": "./app/home",
   "icons": [
     {
       "src": "./icons/icon-72.png",

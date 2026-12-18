@@ -2,6 +2,7 @@ import { MigrationService } from './migration.service';
 import { BackupService } from './backup.service';
 import { db } from '../db/negahdar.db';
 import { generalTemplate } from '../templates/asset-templates';
+
 const service = new MigrationService();
 const date = new Date().toISOString();
 const backup = {
@@ -10,6 +11,7 @@ const backup = {
   exportedAt: date,
   data: { assets: [], rules: [], logs: [], attachments: [] },
 };
+
 describe('MigrationService', () => {
   it('reads v1', () => expect(service.migrateBackup(JSON.stringify(backup))).toEqual(backup));
   it.each([0, 2, 1.5, '1'])('rejects version %s', (schemaVersion) =>
@@ -21,24 +23,41 @@ describe('MigrationService', () => {
       service.migrateBackup({ ...backup, data: { ...backup.data, assets: [{}] } }),
     ).toThrow());
 });
-it('round trips through IndexedDB and preserves data on invalid import', async () => {
+
+it('round trips assets with optional photoBase64 and legacy assets through IndexedDB', async () => {
   const b = new BackupService(service);
-  const asset = {
+  const legacyAsset = {
     id: crypto.randomUUID(),
     category: generalTemplate().category,
     usageUnit: 'none',
-    name: 'آزمون',
+    name: 'آزمون قدیمی',
     specs: [],
     parts: [],
     createdAt: date,
     updatedAt: date,
   };
+  const photoAsset = {
+    id: crypto.randomUUID(),
+    category: 'vehicle' as const,
+    usageUnit: 'km' as const,
+    currentUsage: 42000,
+    photoBase64: 'data:image/jpeg;base64,YQ==',
+    name: 'خودرو با عکس',
+    specs: [],
+    parts: [],
+    createdAt: date,
+    updatedAt: date,
+  };
+
   const file = new File(
-    [JSON.stringify({ ...backup, data: { ...backup.data, assets: [asset] } })],
+    [JSON.stringify({ ...backup, data: { ...backup.data, assets: [legacyAsset, photoAsset] } })],
     'test.negahdar.json',
   );
   await b.importFile(file);
   await expect(b.importFile(new File(['{}'], 'bad'))).rejects.toThrow();
-  expect((await b.snapshot()).data.assets).toEqual([asset]);
+
+  const snapshot = await b.snapshot();
+  expect(snapshot.data.assets).toHaveLength(2);
+  expect(snapshot.data.assets).toEqual(expect.arrayContaining([legacyAsset, photoAsset]));
   await db.delete();
 });

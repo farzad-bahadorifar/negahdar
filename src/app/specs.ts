@@ -13,7 +13,7 @@ import { Sheet, Icon, Toast } from './ui';
     </button>
     <section class="card">
       <div class="row">
-        <h2>مشخصات پایه</h2>
+        <h2>مشخصات ثابت وسیله</h2>
         <button type="button" class="link" (click)="edit(false)">+ افزودن</button>
       </div>
       @for (x of a().specs; track $index) {
@@ -31,12 +31,15 @@ import { Sheet, Icon, Toast } from './ui';
           </div>
         </div>
       } @empty {
-        <p>مدل، رنگ یا مشخصات فنی را اینجا ثبت کنید.</p>
+        <p>
+          اطلاعاتی که همیشه ثابت‌اند و موقع خرید یا تعمیر لازم می‌شوند (مثل نوع موتور، رنگ یا آمپر
+          باتری).
+        </p>
       }
     </section>
     <section class="card">
       <div class="row">
-        <h2>کد قطعات تأییدشده</h2>
+        <h2>قطعات تأییدشده برای خرید بعدی</h2>
         <button type="button" class="link" (click)="edit(true)">+ افزودن</button>
       </div>
       @for (x of a().parts; track x.id) {
@@ -45,7 +48,7 @@ import { Sheet, Icon, Toast } from './ui';
             <b>{{ x.name }}</b> {{ x.brand }}
             @if (x.partCode) {
               <button type="button" class="soft" (click)="toast.copy(x.partCode, 'کد قطعه کپی شد')">
-                <code dir="auto">{{ x.partCode }}</code><i icon="Copy"></i>
+                <code dir="ltr">{{ x.partCode }}</code><i icon="Copy"></i>
               </button>
             }
             <p>{{ x.note }}</p>
@@ -60,7 +63,7 @@ import { Sheet, Icon, Toast } from './ui';
           </div>
         </div>
       } @empty {
-        <p>کد و برند قطعات مناسب را برای خرید بعدی نگه دارید.</p>
+        <p>کد و برند قطعاتی که قبلاً امتحان کرده‌اید تا دفعه بعد در بازار دقیقاً همان را بخرید.</p>
       }
     </section>
     <section class="card">
@@ -82,12 +85,29 @@ import { Sheet, Icon, Toast } from './ui';
       ></textarea>
     </section>
     @if (open()) {
-      <sheet [title]="part ? 'مشخصات قطعه' : 'مشخصهٔ پایه'" (close)="open.set(false)">
+      <sheet [title]="part ? 'قطعهٔ تأییدشده' : 'مشخصهٔ ثابت وسیله'" (close)="open.set(false)">
         @if (part) {
-          <label>نام قطعه<input [(ngModel)]="p.name" /></label>
-          <label>برند<input [(ngModel)]="p.brand" /></label>
-          <label>کد قطعه<input dir="auto" [(ngModel)]="p.partCode" /></label>
-          <label>یادداشت<textarea [(ngModel)]="p.note"></textarea></label>
+          <label
+            >نام قطعه<input
+              [(ngModel)]="p.name"
+              placeholder="مثلاً کیت کلاچ، تسمه تایم یا فیلتر روغن"
+          /></label>
+          <label
+            >برند<input [(ngModel)]="p.brand" placeholder="مثلاً لوک، پاورگریپ یا ایساکو"
+          /></label>
+          <label
+            >کد قطعه<input
+              class="mono-ltr"
+              dir="ltr"
+              [(ngModel)]="p.partCode"
+              placeholder="مثلاً 620304900"
+          /></label>
+          <label
+            >یادداشت<textarea
+              [(ngModel)]="p.note"
+              placeholder="مثلاً ۱۱۴ دندانه، مدل پری‌دمپر"
+            ></textarea>
+          </label>
         } @else {
           @if (a().category === 'vehicle') {
             <div class="wrap">
@@ -103,8 +123,12 @@ import { Sheet, Icon, Toast } from './ui';
               }
             </div>
           }
-          <label>عنوان<input [(ngModel)]="spec.key" placeholder="مثلاً موتور یا رنگ" /></label>
-          <label>مقدار<input [(ngModel)]="spec.value" /></label>
+          <label
+            >عنوان<input [(ngModel)]="spec.key" placeholder="مثلاً موتور، رنگ یا باتری"
+          /></label>
+          <label
+            >مقدار<input [(ngModel)]="spec.value" placeholder="مثلاً XU7 مدل ۹۹ یا ۷۴ آمپر"
+          /></label>
         }
         <div sheet-footer>
           <button type="button" class="primary full" (click)="save()">ذخیره</button>
@@ -238,7 +262,7 @@ export class Specs implements OnDestroy {
     try {
       await this.s.saveAsset(a);
       this.open.set(false);
-      this.toast.show('شناسنامه ذخیره شد');
+      this.toast.show('دفترچه و قطعات ذخیره شد');
     } catch {
       this.toast.show('ذخیره انجام نشد');
     }

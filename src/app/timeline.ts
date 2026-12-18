@@ -4,21 +4,24 @@ import { AssetStoreService } from './core/services/asset-store.service';
 import { JalaliService } from './core/services/jalali.service';
 import { fa, unit, latin } from './core/services/numbers';
 import { ServiceLog } from './core/models/schema.models';
-import { Icon, Toast } from './ui';
+import { Icon, Sheet, Toast } from './ui';
 
 @Component({
   selector: 'timeline-page',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, Sheet],
   template: `
     <section class="summary">
       <div class="row">
         <h2>جمع هزینه‌ها</h2>
-        <select aria-label="سال هزینه‌ها" [(ngModel)]="year">
-          <option value="">همه زمان‌ها</option>
-          @for (y of years(); track y) {
-            <option [value]="y">{{ fa(y).replace('٬', '') }}</option>
-          }
-        </select>
+        <button
+          type="button"
+          class="year-picker-btn"
+          aria-label="فیلتر سال هزینه‌ها"
+          (click)="yearSheet.set(true)"
+        >
+          <span>{{ year() ? fa(+year()).replace('٬', '') : 'همه زمان‌ها' }}</span>
+          <i icon="ChevronDown"></i>
+        </button>
       </div>
       <strong>{{ fa(costs().parts + costs().labor) }} <small>تومان</small></strong>
       <div class="grid2">
@@ -86,6 +89,24 @@ import { Icon, Toast } from './ui';
     } @empty {
       <p class="card center">سرویسی برای نمایش وجود ندارد.</p>
     }
+    @if (yearSheet()) {
+      <sheet title="انتخاب بازهٔ زمانی" (close)="yearSheet.set(false)">
+        <button type="button" class="row option" (click)="year.set(''); yearSheet.set(false)">
+          <span>همه زمان‌ها</span>
+          @if (!year()) {
+            <i icon="Check"></i>
+          }
+        </button>
+        @for (y of years(); track y) {
+          <button type="button" class="row option" (click)="year.set('' + y); yearSheet.set(false)">
+            <span>{{ fa(y).replace('٬', '') }}</span>
+            @if (year() === '' + y) {
+              <i icon="Check"></i>
+            }
+          </button>
+        }
+      </sheet>
+    }
     <dialog class="viewer" #viewer (cancel)="viewer.close()">
       <button type="button" aria-label="بستن" (click)="viewer.close()"><i icon="X"></i></button>
       @if (image()) {
@@ -103,6 +124,7 @@ export class Timeline {
   unit = unit;
   latin = latin;
   year = signal('');
+  yearSheet = signal(false);
   search = signal('');
   tag = signal('');
   image = signal('');
@@ -112,7 +134,9 @@ export class Timeline {
   );
   names = computed(() => new Map(this.s.currentRules().map((r) => [r.id, r.title])));
   years = computed(() =>
-    Array.from(new Set(this.s.currentLogs().map((l) => this.j.fromISO(l.date).jy))),
+    Array.from(new Set(this.s.currentLogs().map((l) => this.j.fromISO(l.date).jy))).sort(
+      (a, b) => b - a,
+    ),
   );
   period = computed(() =>
     this.s.currentLogs().filter((l) => !this.year() || this.j.fromISO(l.date).jy === +this.year()),

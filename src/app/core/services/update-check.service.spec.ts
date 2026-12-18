@@ -26,7 +26,7 @@ describe('app.config & SemVer helpers', () => {
       owner: 'farzad-bahadorifar',
       repo: 'negahdar',
     });
-    expect(APP_CONFIG.version).toBe('1.0.0');
+    expect(APP_CONFIG.version).toBe('1.1.0');
   });
 
   it('compares SemVer strings accurately', () => {
@@ -112,14 +112,57 @@ describe('UpdateCheckService', () => {
     fetchSpy.mockResolvedValue(
       new Response(
         JSON.stringify({
+          tag_name: 'v1.2.0',
+          html_url: 'https://github.com/farzad-bahadorifar/negahdar/releases/tag/v1.2.0',
+          assets: [
+            {
+              name: 'negahdar-v1.2.0-debug.apk',
+              browser_download_url:
+                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-debug.apk',
+            },
+            {
+              name: 'negahdar-v1.2.0-release.apk',
+              browser_download_url:
+                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-release.apk',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const svc = createService();
+    await svc.checkIfDue();
+
+    expect(svc.availableRelease()).toMatchObject({
+      version: '1.2.0',
+      tagName: 'v1.2.0',
+      downloadUrl:
+        'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-release.apk',
+    });
+    expect(svc.showBanner()).toBe(true);
+
+    await svc.dismissBanner();
+    expect(svc.showBanner()).toBe(false);
+    expect((await db.meta.get(META_DISMISSED_UPDATE_VERSION))?.value).toBe('1.2.0');
+  });
+
+  it('handles 404 gracefully when no GitHub release has been published yet', async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 404 }));
+    const svc = createService();
+    await svc.checkManual();
+
+    expect(svc.availableRelease()).toBeNull();
+    expect(svc.statusMessage()).toContain('آخرین نسخه');
+  });
+
+  it('populates latestPublishedRelease and latestApkUrl on landing even for current version', async () => {
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({
           tag_name: 'v1.1.0',
           html_url: 'https://github.com/farzad-bahadorifar/negahdar/releases/tag/v1.1.0',
           assets: [
-            {
-              name: 'negahdar-v1.1.0-debug.apk',
-              browser_download_url:
-                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.1.0/negahdar-v1.1.0-debug.apk',
-            },
             {
               name: 'negahdar-v1.1.0-release.apk',
               browser_download_url:
@@ -132,27 +175,12 @@ describe('UpdateCheckService', () => {
     );
 
     const svc = createService();
-    await svc.checkIfDue();
-
-    expect(svc.availableRelease()).toMatchObject({
-      version: '1.1.0',
-      tagName: 'v1.1.0',
-      downloadUrl:
-        'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.1.0/negahdar-v1.1.0-release.apk',
-    });
-    expect(svc.showBanner()).toBe(true);
-
-    await svc.dismissBanner();
-    expect(svc.showBanner()).toBe(false);
-    expect((await db.meta.get(META_DISMISSED_UPDATE_VERSION))?.value).toBe('1.1.0');
-  });
-
-  it('handles 404 gracefully when no GitHub release has been published yet', async () => {
-    fetchSpy.mockResolvedValue(new Response(null, { status: 404 }));
-    const svc = createService();
-    await svc.checkManual();
+    await svc.loadLatestPublished();
 
     expect(svc.availableRelease()).toBeNull();
-    expect(svc.statusMessage()).toContain('آخرین نسخه');
+    expect(svc.latestTag()).toBe('v1.1.0');
+    expect(svc.latestApkUrl()).toBe(
+      'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.1.0/negahdar-v1.1.0-release.apk',
+    );
   });
 });

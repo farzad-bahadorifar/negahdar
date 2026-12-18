@@ -123,11 +123,19 @@
   <details>
     <summary>جزئیات بیشتر (اختیاری)</summary>
     <div class="grid2">
-      <label>برند<input [(ngModel)]="entry.brand" /></label
-      ><label>کد قطعه<input dir="auto" [(ngModel)]="entry.partCode" /></label>
+      <label
+        >برند<input [(ngModel)]="entry.brand" placeholder="مثلاً لوک، پاورگریپ یا ایساکو"
+      /></label>
+      <label
+        >کد قطعه<input
+          class="mono-ltr"
+          dir="ltr"
+          [(ngModel)]="entry.partCode"
+          placeholder="مثلاً 620304900"
+      /></label>
     </div>
     <label class="line"
-      ><input type="checkbox" [(ngModel)]="savePart" />ذخیره این قطعه در شناسنامه؟</label
+      ><input type="checkbox" [(ngModel)]="savePart" />ذخیره این قطعه در دفترچه و قطعات؟</label
     >
     <label>نام تعمیرکار یا مرکز<input [(ngModel)]="entry.providerName" /></label
     ><label

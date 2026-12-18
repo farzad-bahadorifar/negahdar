@@ -14,10 +14,7 @@ interface VehicleRulePreset {
 
 const VEHICLE_RULE_PRESETS: readonly VehicleRulePreset[] = [
   { title: 'روغن موتور و فیلترها', intervalUsage: 5000, intervalDays: 180 },
-  { title: 'تسمه تایم', intervalUsage: 50000, intervalDays: 1080 },
   { title: 'لنت ترمز جلو', intervalUsage: 25000 },
-  { title: 'دیسک و صفحه کلاچ', intervalUsage: 80000 },
-  { title: 'واسکازین گیربکس', intervalUsage: 50000, intervalDays: 1080 },
   {
     title: 'چک کردن ضدیخ رادیاتور',
     intervalDays: 365,
@@ -29,6 +26,9 @@ const VEHICLE_RULE_PRESETS: readonly VehicleRulePreset[] = [
     seasonHint: 'ابتدای پاییز',
   },
   { title: 'بیمه و معاینه فنی', intervalDays: 365 },
+  { title: 'تسمه تایم', intervalUsage: 50000, intervalDays: 1080 },
+  { title: 'واسکازین گیربکس', intervalUsage: 50000, intervalDays: 1080 },
+  { title: 'دیسک و صفحه کلاچ', intervalUsage: 80000 },
 ];
 
 export function vehicleTemplate(assetId: string) {

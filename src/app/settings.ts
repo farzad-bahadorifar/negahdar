@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { APP_CONFIG } from './core/config/app.config';
 import { AssetStoreService, Theme } from './core/services/asset-store.service';
 import { UpdateCheckService } from './core/services/update-check.service';
-import { fa, toPersianDigits } from './core/services/numbers';
+import { fa } from './core/services/numbers';
 import { SCHEMA_VERSION } from './core/models/schema.models';
 import { Icon, Toast } from './ui';
 
@@ -12,9 +12,9 @@ import { Icon, Toast } from './ui';
   selector: 'settings-page',
   imports: [Icon, RouterLink],
   template: `
-    <header class="line">
-      <a class="icon" routerLink="/" aria-label="بازگشت"><i icon="ArrowRight"></i></a>
+    <header class="row page-head">
       <h1>تنظیمات</h1>
+      <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
     </header>
     <section class="card">
       <h2>ظاهر برنامه</h2>
@@ -59,18 +59,20 @@ import { Icon, Toast } from './ui';
         />
       </label>
       <small class="helper-caption">
-        فرمت پشتیبانی‌شده: فایل بکاپ نگهدار (<span dir="ltr">.json</span>)
+        فرمت پشتیبانی‌شده: فایل بکاپ <span dir="ltr">negahdar</span> (<span dir="ltr">.json</span>)
       </small>
     </section>
     <section class="card">
       <div class="row">
         <h2>بروزرسانی برنامه</h2>
-        <span class="pill ok">نسخه فعلی: {{ version }}</span>
+        <span class="pill ok"
+          >نسخه فعلی: <span dir="ltr">v{{ version }}</span></span
+        >
       </div>
       @if (update.availableRelease(); as rel) {
         <div class="update-card">
           <strong
-            >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
+            >نسخه جدید <span dir="ltr">negahdar</span> (<span dir="ltr">{{ rel.tagName }}</span
             >) منتشر شده است</strong
           >
           <p>
@@ -109,6 +111,10 @@ import { Icon, Toast } from './ui';
           <i icon="Smartphone"></i>دریافت نسخه اندروید (APK) از GitHub Releases
         </a>
       }
+      <a class="row divided settings-link-row" routerLink="/welcome">
+        <span>مشاهده صفحه معرفی و دریافت نسخه اندروید</span>
+        <i icon="ChevronLeft"></i>
+      </a>
     </section>
     <section class="card">
       <h2>همگام‌سازی بین دستگاه‌ها</h2>
@@ -118,7 +124,7 @@ import { Icon, Toast } from './ui';
           @if (p === s.sync.active) {
             <span class="pill ok">فعال</span>
           } @else {
-            <small>فاز ۲ — آماده اتصال</small>
+            <small>آماده اتصال در نسخه‌های آینده</small>
           }
         </div>
       }
@@ -126,9 +132,11 @@ import { Icon, Toast } from './ui';
     </section>
     <div class="center">
       <a class="link" [href]="repoUrl" target="_blank" rel="noopener noreferrer">
-        کد متن‌باز نگهدار در GitHub
+        کد متن‌باز <span dir="ltr">negahdar</span> در GitHub
       </a>
-      <small>نسخهٔ {{ version }}</small>
+      <small
+        >نسخه <span dir="ltr">v{{ version }}</span></small
+      >
     </div>
   `,
 })
@@ -140,7 +148,7 @@ export class SettingsPage {
   busy = signal(false);
   fa = fa;
   schema = SCHEMA_VERSION;
-  version = toPersianDigits(APP_CONFIG.version).replace(/\./g, '٫');
+  version = APP_CONFIG.version;
   repoUrl = APP_CONFIG.repoUrl;
   releasesUrl = APP_CONFIG.releasesUrl;
   isNative = Capacitor.isNativePlatform();
@@ -209,7 +217,7 @@ export class SettingsPage {
       ) {
         await this.s.restore(file);
         this.toast.show('بازیابی انجام شد');
-        await this.router.navigateByUrl('/', { replaceUrl: true });
+        await this.router.navigateByUrl('/app/home', { replaceUrl: true });
       }
     } catch (e) {
       this.toast.show(e instanceof Error ? e.message : 'فایل معتبر نیست');

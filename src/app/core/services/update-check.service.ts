@@ -110,7 +110,7 @@ export function compareSemVer(aRaw: string, bRaw: string): number {
   return 0;
 }
 
-export function isNewerVersion(candidate: string, current = APP_CONFIG.version): boolean {
+export function isNewerVersion(candidate: string, current: string = APP_CONFIG.version): boolean {
   if (!parseSemVer(candidate) || !parseSemVer(current)) return false;
   return compareSemVer(candidate, current) > 0;
 }
@@ -141,10 +141,19 @@ export class UpdateCheckService {
 
   readonly currentVersion = APP_CONFIG.version;
   readonly availableRelease = signal<UpdateReleaseInfo | null>(null);
+  readonly latestPublishedRelease = signal<UpdateReleaseInfo | null>(null);
   readonly dismissedVersion = signal('');
   readonly checking = signal(false);
   readonly statusMessage = signal('');
   readonly webUpdateReady = signal(false);
+
+  readonly latestApkUrl = computed(
+    () =>
+      this.latestPublishedRelease()?.apkDownloadUrl ||
+      this.latestPublishedRelease()?.releaseUrl ||
+      APP_CONFIG.releasesUrl,
+  );
+  readonly latestTag = computed(() => this.latestPublishedRelease()?.tagName ?? '');
 
   readonly showBanner = computed(() => {
     const rel = this.availableRelease();
@@ -191,6 +200,26 @@ export class UpdateCheckService {
 
   async checkManual(): Promise<void> {
     await this.performCheck(true);
+  }
+
+  async loadLatestPublished(): Promise<void> {
+    if (this.latestPublishedRelease() || !this.env.isOnline()) return;
+    try {
+      const response = await this.env.fetch(APP_CONFIG.latestReleaseApiUrl, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as GitHubLatestReleaseDto;
+      const published = this.toReleaseInfo(data, false);
+      if (published) {
+        this.latestPublishedRelease.set(published);
+        if (isNewerVersion(published.version, this.currentVersion)) {
+          this.availableRelease.set(published);
+        }
+      }
+    } catch {
+      // Silent fallback to APP_CONFIG.releasesUrl on landing page.
+    }
   }
 
   async dismissBanner(): Promise<void> {
@@ -248,7 +277,12 @@ export class UpdateCheckService {
       }
 
       const data = (await response.json()) as GitHubLatestReleaseDto;
-      const release = this.toReleaseInfo(data);
+      const published = this.toReleaseInfo(data, false);
+      if (published) {
+        this.latestPublishedRelease.set(published);
+      }
+      const release =
+        published && isNewerVersion(published.version, this.currentVersion) ? published : null;
       this.availableRelease.set(release);
 
       if (manual && !release) {
@@ -267,11 +301,15 @@ export class UpdateCheckService {
     }
   }
 
-  private toReleaseInfo(data: GitHubLatestReleaseDto | null | undefined): UpdateReleaseInfo | null {
+  private toReleaseInfo(
+    data: GitHubLatestReleaseDto | null | undefined,
+    requireNewer = true,
+  ): UpdateReleaseInfo | null {
     if (!data || data.draft === true || data.prerelease === true) return null;
     const tagName = String(data.tag_name ?? '').trim();
     const version = tagName.replace(/^v/i, '');
-    if (!isNewerVersion(version, this.currentVersion)) return null;
+    if (!version) return null;
+    if (requireNewer && !isNewerVersion(version, this.currentVersion)) return null;
 
     const releaseUrl =
       typeof data.html_url === 'string' && data.html_url.startsWith('https://')

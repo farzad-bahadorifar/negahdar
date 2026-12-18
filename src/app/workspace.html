@@ -1,9 +1,9 @@
-<main>
+<main [class.has-fab]="view() === 'asset' && !!a()">
   @if (failed()) {
     <p class="card">دسترسی به حافظهٔ دستگاه ممکن نیست. تنظیمات مرورگر را بررسی کنید.</p>
   } @else if (!ready()) {
-    <div class="center">در حال باز کردن نگهدار…</div>
-  } @else if (page === 'settings') {
+    <div class="center">در حال باز کردن <span dir="ltr">negahdar</span>…</div>
+  } @else if (view() === 'settings') {
     <settings-page />
   } @else {
     @if (update.webUpdateReady()) {
@@ -20,7 +20,7 @@
       <section class="update-banner" role="status">
         <div class="row">
           <strong
-            >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
+            >نسخه جدید <span dir="ltr">negahdar</span> (<span dir="ltr">{{ rel.tagName }}</span
             >) منتشر شده است</strong
           >
           <button
@@ -41,20 +41,21 @@
         </a>
       </section>
     }
-    @if (page === 'assets' || !a()) {
+    @if (view() === 'home') {
       <header class="row">
         <div class="line">
-          <img src="icons/icon-96.png" class="logo" alt="" /><b class="brand">نگهدار</b>
+          <img src="icons/icon-96.png" class="logo" alt="negahdar" />
+          <b class="brand" dir="ltr">negahdar</b>
         </div>
-        <a class="icon" routerLink="/settings" aria-label="تنظیمات"><i icon="Settings"></i></a>
+        <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
       </header>
-      @if (!a()) {
+      @if (!s.assets().length) {
         <section class="welcome">
           <div class="art">
             <div class="orbit"></div>
             <i icon="ShieldCheck"></i><span><i icon="Check"></i></span>
           </div>
-          <h1>به نگهدار خوش آمدید</h1>
+          <h1>به <span dir="ltr">negahdar</span> خوش آمدید</h1>
           <p>سرویس‌ها، قطعات و هزینه‌های وسایلتان را یک‌جا نگه دارید.</p>
         </section>
         <h2>از کدام وسیله شروع کنیم؟</h2>
@@ -70,11 +71,34 @@
         </button>
         <div class="center">
           <small>اطلاعات فقط روی همین دستگاه ذخیره می‌شود.</small>
-          <a class="link" routerLink="/settings">بازیابی از فایل بکاپ</a>
+          <a class="link" routerLink="/app/settings">بازیابی از فایل بکاپ</a>
         </div>
       } @else {
+        <section class="card overall-radar">
+          <div class="row">
+            <h2>وضعیت کلی رادار</h2>
+            <small>{{ fa(s.assets().length) }} وسیله</small>
+          </div>
+          <div class="overall-grid">
+            <div class="overall-item overdue">
+              <span class="dot dot-red"></span>
+              <b>{{ fa(overallRadar().overdue) }}</b>
+              <small>فوری</small>
+            </div>
+            <div class="overall-item soon">
+              <span class="dot dot-amber"></span>
+              <b>{{ fa(overallRadar().soon) }}</b>
+              <small>نزدیک</small>
+            </div>
+            <div class="overall-item ok">
+              <span class="dot dot-green"></span>
+              <b>{{ fa(overallRadar().ok) }}</b>
+              <small>سالم</small>
+            </div>
+          </div>
+        </section>
         <div class="row">
-          <h1>همه وسایل</h1>
+          <h1>وسایل من</h1>
           <button type="button" class="primary" (click)="open('choose')">
             + افزودن وسیله جدید
           </button>
@@ -82,14 +106,20 @@
         @for (c of cards(); track c.a.id) {
           <section class="card">
             <div class="line">
-              <span class="badge"
-                ><i [icon]="c.a.category === 'vehicle' ? 'Car' : 'Package'"></i
-              ></span>
-              <h2>{{ c.a.name }}</h2>
+              @if (c.a.photoBase64) {
+                <img class="asset-thumb" [src]="photoSrc(c.a.photoBase64)" [alt]="c.a.name" />
+              } @else {
+                <span class="badge">
+                  <i [icon]="c.a.category === 'vehicle' ? 'Car' : 'Package'"></i>
+                </span>
+              }
+              <div>
+                <h2>{{ c.a.name }}</h2>
+                @if (c.a.usageUnit !== 'none') {
+                  <small>{{ fa(c.a.currentUsage) }} {{ unit[c.a.usageUnit] }}</small>
+                }
+              </div>
             </div>
-            @if (c.a.usageUnit !== 'none') {
-              <p>{{ fa(c.a.currentUsage) }} {{ unit[c.a.usageUnit] }}</p>
-            }
             <div class="wrap">
               @for (g of c.counts; track g.id) {
                 @if (g.count) {
@@ -98,8 +128,8 @@
               }
             </div>
             <div class="grid2">
-              <a class="outline" [routerLink]="['/assets', c.a.id]">مشاهده داشبورد</a
-              ><button type="button" class="soft" (click)="fromList(c.a)">+ ثبت سریع</button>
+              <a class="outline" [routerLink]="['/app/assets', c.a.id]">مشاهده داشبورد</a>
+              <button type="button" class="soft" (click)="fromList(c.a)">+ ثبت سرویس</button>
             </div>
           </section>
         }
@@ -108,12 +138,16 @@
       <header class="stickyHead">
         <div class="row">
           <button type="button" class="switch" (click)="open('switch')">
+            @if (asset.photoBase64) {
+              <img class="asset-thumb-sm" [src]="photoSrc(asset.photoBase64)" [alt]="asset.name" />
+            } @else {
+              <i [icon]="asset.category === 'vehicle' ? 'Car' : 'Package'"></i>
+            }
             <span>{{ asset.name }}</span>
             <i icon="ChevronDown"></i>
           </button>
           <div class="line">
-            <span class="offline">آفلاین</span>
-            <a class="icon" routerLink="/settings" aria-label="تنظیمات"><i icon="Settings"></i></a>
+            <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
             <button type="button" aria-label="گزینه‌ها" (click)="open('menu')">
               <i icon="EllipsisVertical"></i>
             </button>
@@ -128,7 +162,7 @@
           </div>
         }
         <nav>
-          @for (label of ['رادار سلامت', 'شناسنامه', 'تاریخچه']; track label) {
+          @for (label of ['رادار سلامت', 'دفترچه و قطعات', 'تاریخچه']; track label) {
             <button type="button" [class.active]="tab() === $index" (click)="tab.set($index)">
               <i [icon]="$index === 0 ? 'Activity' : $index === 1 ? 'NotebookText' : 'History'"></i>
               {{ label }}
@@ -136,7 +170,7 @@
           }
         </nav>
       </header>
-      <div class="pb-28">
+      <div class="dashboard-content">
         @switch (tab()) {
           @case (0) {
             <div class="row">
@@ -228,7 +262,7 @@
           }
         }
       </div>
-      <footer>
+      <footer class="fab-bar">
         <button type="button" class="primary full" (click)="quick()">
           <i icon="Plus"></i>ثبت سرویس / تعمیر جدید
         </button>
@@ -255,14 +289,21 @@
       @switch (modal()) {
         @case ('switch') {
           @for (v of s.assets(); track v.id) {
-            <button type="button" class="row option" (click)="go('/assets/' + v.id)">
-              <span>{{ v.name }}</span>
-              @if (v.id === a().id) {
+            <button type="button" class="row option" (click)="go('/app/assets/' + v.id)">
+              <span class="line">
+                @if (v.photoBase64) {
+                  <img class="asset-thumb-sm" [src]="photoSrc(v.photoBase64)" [alt]="v.name" />
+                } @else {
+                  <i [icon]="v.category === 'vehicle' ? 'Car' : 'Package'"></i>
+                }
+                <span>{{ v.name }}</span>
+              </span>
+              @if (v.id === a()?.id) {
                 <i icon="Check"></i>
               }
             </button>
           }
-          <button type="button" class="option" (click)="go('/assets')">همه وسایل</button>
+          <button type="button" class="option" (click)="go('/app/home')">همه وسایل</button>
           <button type="button" class="link full" (click)="open('choose')">
             + افزودن وسیله جدید
           </button>
@@ -314,7 +355,44 @@
         }
         @default {
           @if (modal() !== 'usage') {
-            <label>نام وسیله<input [(ngModel)]="draft.name" /></label>
+            <label
+              >نام وسیله<input [(ngModel)]="draft.name" placeholder="مثلاً پژو ۲۰۶ یا دوچرخه"
+            /></label>
+            <div class="photo-field">
+              <span class="field-label">عکس وسیله (اختیاری)</span>
+              @if (draft.photoBase64) {
+                <div class="asset-photo-preview">
+                  <img [src]="photoSrc(draft.photoBase64)" alt="پیش‌نمایش عکس وسیله" />
+                  <div class="line">
+                    <label class="outline">
+                      <i icon="ImagePlus"></i>تغییر عکس
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/*"
+                        [disabled]="photoBusy()"
+                        (change)="attachAssetPhoto($any($event.target))"
+                      />
+                    </label>
+                    <button type="button" class="outline danger" (click)="removeDraftPhoto()">
+                      <i icon="Trash2"></i>حذف عکس
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <label class="outline full">
+                  <i icon="ImagePlus"></i>
+                  {{ photoBusy() ? 'در حال فشرده‌سازی…' : 'انتخاب عکس وسیله (اختیاری)' }}
+                  <input
+                    hidden
+                    type="file"
+                    accept="image/*"
+                    [disabled]="photoBusy()"
+                    (change)="attachAssetPhoto($any($event.target))"
+                  />
+                </label>
+              }
+            </div>
             @if (draft.category === 'general' || modal() === 'edit') {
               <label
                 >واحد کارکرد<select [(ngModel)]="draft.usageUnit">
@@ -351,7 +429,12 @@
         </div>
       } @else if (modal() === 'new' || modal() === 'edit' || modal() === 'usage') {
         <div sheet-footer>
-          <button type="button" class="primary full" [disabled]="busy()" (click)="saveAsset()">
+          <button
+            type="button"
+            class="primary full"
+            [disabled]="busy() || photoBusy()"
+            (click)="saveAsset()"
+          >
             ذخیره
           </button>
         </div>
@@ -362,3 +445,25 @@
     <aside role="status">{{ toast.text() }}</aside>
   }
 </main>
+@if (ready()) {
+  <nav class="bottom-nav" aria-label="ناوبری اصلی">
+    <a class="bottom-tab" [class.active]="view() === 'home'" routerLink="/app/home">
+      <i icon="Home"></i>
+      <span>خانه</span>
+    </a>
+    <button
+      type="button"
+      class="bottom-tab"
+      [class.active]="view() === 'asset'"
+      [class.muted-tab]="!a()"
+      (click)="openActiveAsset()"
+    >
+      <i icon="Wrench"></i>
+      <span>وسیله</span>
+    </button>
+    <a class="bottom-tab" [class.active]="view() === 'settings'" routerLink="/app/settings">
+      <i icon="Settings"></i>
+      <span>تنظیمات</span>
+    </a>
+  </nav>
+}

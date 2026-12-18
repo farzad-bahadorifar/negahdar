@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { Location } from '@angular/common';
 import { Capacitor } from '@capacitor/core';
+
 @Component({ selector: 'app-root', imports: [RouterOutlet], template: '<router-outlet />' })
 export class App {
   router = inject(Router);
@@ -15,10 +16,13 @@ export class App {
             dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
             return;
           }
-          if (canGoBack && history.state?.navigationId > 1) this.location.back();
-          else if (this.router.url === '/' || this.router.url.startsWith('/assets/'))
+          if (this.router.url === '/app/home' || this.router.url === '/') {
             void App.exitApp();
-          else void this.router.navigateByUrl('/', { replaceUrl: true });
+          } else if (canGoBack && history.state?.navigationId > 1) {
+            this.location.back();
+          } else {
+            void this.router.navigateByUrl('/app/home', { replaceUrl: true });
+          }
         }),
       );
   }

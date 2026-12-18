@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
 import { UpdateCheckService } from './core/services/update-check.service';
+import { assetPhotoSrc, compressAssetPhoto } from './core/services/compress-image';
 import { Asset, MaintenanceRule, ServiceLog } from './core/models/schema.models';
 import { fa, formatIntervalDays, parseNumber, unit } from './core/services/numbers';
 import { NumberInput } from './number-input';
@@ -33,16 +34,20 @@ export class Workspace {
   router = inject(Router);
   route = inject(ActivatedRoute);
   toast = inject(Toast);
-  page = this.route.snapshot.routeConfig?.path;
+  view = signal<'home' | 'asset' | 'settings'>(
+    (this.route.snapshot.data['view'] as 'home' | 'asset' | 'settings') ?? 'home',
+  );
   ready = signal(false);
   failed = signal(false);
   tab = signal(0);
   modal = signal('');
   busy = signal(false);
+  photoBusy = signal(false);
   a = this.s.active;
   fa = fa;
   unit = unit;
   num = parseNumber;
+  photoSrc = assetPhotoSrc;
   draft!: Asset;
   rule!: MaintenanceRule;
   months?: number;
@@ -72,6 +77,17 @@ export class Workspace {
       };
     }),
   );
+  overallRadar = computed(() => {
+    const totals = { overdue: 0, soon: 0, ok: 0 };
+    for (const c of this.cards()) {
+      for (const g of c.counts) {
+        if (g.id === 'overdue' || g.id === 'soon' || g.id === 'ok') {
+          totals[g.id] += g.count;
+        }
+      }
+    }
+    return totals;
+  });
 
   constructor() {
     const media = matchMedia('(prefers-color-scheme: dark)');
@@ -87,14 +103,23 @@ export class Workspace {
       this.modal.set('');
       this.tab.set(0);
       window.scrollTo(0, 0);
+      const currentView =
+        (this.route.snapshot.data['view'] as 'home' | 'asset' | 'settings') ?? 'home';
+      this.view.set(currentView);
       try {
         await this.s.ready;
-        const id = p.get('id');
-        if (id && this.s.assets().some((a) => a.id === id)) {
-          await this.s.select(id);
-        } else if (id || (this.page === '' && this.a())) {
-          await this.router.navigateByUrl(this.home(), { replaceUrl: true });
-          return;
+        if (currentView === 'asset') {
+          const id = p.get('id');
+          if (!this.s.assets().length) {
+            await this.router.navigateByUrl('/app/home', { replaceUrl: true });
+            return;
+          }
+          if (id && this.s.assets().some((a) => a.id === id)) {
+            await this.s.select(id);
+          } else {
+            await this.router.navigateByUrl(this.home(), { replaceUrl: true });
+            return;
+          }
         }
         this.ready.set(true);
         this.update.init();
@@ -105,12 +130,21 @@ export class Workspace {
   }
 
   home() {
-    return this.a() ? '/assets/' + this.a().id : '/';
+    return this.a() ? '/app/assets/' + this.a().id : '/app/home';
   }
 
   go(url: string) {
     this.modal.set('');
     void this.router.navigateByUrl(url);
+  }
+
+  openActiveAsset() {
+    if (this.a()) {
+      this.go('/app/assets/' + this.a().id);
+    } else {
+      this.toast.show('ابتدا یک وسیله اضافه کنید');
+      this.go('/app/home');
+    }
   }
 
   open(name: string) {
@@ -135,6 +169,24 @@ export class Workspace {
     this.open(usage ? 'usage' : 'edit');
   }
 
+  async attachAssetPhoto(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file) return;
+    this.photoBusy.set(true);
+    try {
+      this.draft.photoBase64 = await compressAssetPhoto(file);
+    } catch {
+      this.toast.show('خواندن تصویر ممکن نیست');
+    } finally {
+      input.value = '';
+      this.photoBusy.set(false);
+    }
+  }
+
+  removeDraftPhoto() {
+    this.draft.photoBase64 = undefined;
+  }
+
   async run(work: () => Promise<void>, message: string) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -155,6 +207,7 @@ export class Workspace {
       ...this.draft,
       name: this.draft.name.trim(),
       currentUsage: this.draft.usageUnit === 'none' ? undefined : this.num(this.draft.currentUsage),
+      photoBase64: this.draft.photoBase64 || undefined,
     };
     if (
       !a.name ||
@@ -171,7 +224,7 @@ export class Workspace {
       return;
     void this.run(async () => {
       await this.s.saveAsset(a, create);
-      if (create) this.go('/assets/' + a.id);
+      if (create) this.go('/app/assets/' + a.id);
     }, 'ذخیره شد');
   }
 
