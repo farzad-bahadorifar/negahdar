@@ -43,6 +43,15 @@
 [dir='ltr'] {
   unicode-bidi: isolate;
 }
+.status-shield {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--bg);
+  z-index: 6;
+  pointer-events: none;
+}
 body {
   background: var(--bg);
   color: var(--ink);
@@ -436,15 +445,37 @@ label.full {
 }
 .stickyHead {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 3;
   background: var(--bg);
+  padding-top: 6px;
   padding-bottom: 10px;
   margin-bottom: 12px;
 }
+.switch-group {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.header-avatar-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 2px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.avatar-icon-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--primary);
+}
 .switch {
   font-size: 1.15rem;
-  max-width: 62%;
+  max-width: 100%;
+  min-width: 0;
   justify-content: start;
   padding-inline: 4px;
 }
@@ -1027,6 +1058,98 @@ summary {
 }
 .landing-footer {
   margin-top: 12px;
+}
+.onboarding-badge {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+  margin-bottom: 16px;
+}
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: start;
+  gap: 6px;
+  margin: 0;
+  padding: 14px;
+  min-height: 126px;
+}
+.template-card:hover {
+  border-color: var(--primary);
+}
+.template-card.template-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  min-height: 74px;
+  gap: 12px;
+}
+.template-card b,
+.template-card small {
+  display: block;
+}
+.template-card .badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 20px;
+}
+.template-card small {
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.warranty-card {
+  padding: 14px 16px;
+}
+.warranty-rows {
+  margin-top: 8px;
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+.warranty-details {
+  margin-top: 8px;
+  border-top: 1px solid var(--edge);
+  padding-top: 4px;
+}
+.jalali-field {
+  margin: 10px 0;
+}
+.compact-btn {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+.toggle-row {
+  margin: 4px 0;
+  justify-content: space-between;
+}
+.settings-btn-row {
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: 0;
+  min-height: 48px;
+}
+.feedback-actions {
+  margin-top: 8px;
+}
+.feedback-actions > button {
+  margin: 0;
+}
+.privacy-note {
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 8px 12px;
 }
 aside,
 .error:not(:empty) {

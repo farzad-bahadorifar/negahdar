@@ -54,6 +54,17 @@ describe('AssetStoreService', () => {
     expect((await db.assets.get(a.id))?.currentUsage).toBe(0);
     expect(await db.logs.count()).toBe(0);
   });
+  it('persists and clears optional asset photoBase64 in edit mode', async () => {
+    const photoData = 'data:image/jpeg;base64,YQ==';
+    await s.saveAsset({ ...s.active(), photoBase64: photoData }, false);
+    expect(s.active().photoBase64).toBe(photoData);
+    expect((await db.assets.get(a.id))?.photoBase64).toBe(photoData);
+
+    await s.saveAsset({ ...s.active(), photoBase64: undefined }, false);
+    expect(s.active().photoBase64).toBeUndefined();
+    expect((await db.assets.get(a.id))?.photoBase64).toBeUndefined();
+  });
+
   it('deletes only the owned records', async () => {
     await s.saveLog(l, [p]);
     await s.saveAsset({ ...a, id: crypto.randomUUID(), category: 'general' }, true);

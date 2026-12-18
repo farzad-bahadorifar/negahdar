@@ -119,8 +119,8 @@ await writeFile(
   'public/manifest.webmanifest',
   JSON.stringify(
     {
-      name: 'negahdar',
-      short_name: 'negahdar',
+      name: 'نگهدار',
+      short_name: 'Negahdar',
       dir: 'rtl',
       lang: 'fa',
       theme_color: '#0F766E',

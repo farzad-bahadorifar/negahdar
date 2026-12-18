@@ -2,7 +2,7 @@
   @if (failed()) {
     <p class="card">دسترسی به حافظهٔ دستگاه ممکن نیست. تنظیمات مرورگر را بررسی کنید.</p>
   } @else if (!ready()) {
-    <div class="center">در حال باز کردن <span dir="ltr">negahdar</span>…</div>
+    <div class="center">در حال باز کردن نگهدار…</div>
   } @else if (view() === 'settings') {
     <settings-page />
   } @else {
@@ -20,7 +20,7 @@
       <section class="update-banner" role="status">
         <div class="row">
           <strong
-            >نسخه جدید <span dir="ltr">negahdar</span> (<span dir="ltr">{{ rel.tagName }}</span
+            >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
             >) منتشر شده است</strong
           >
           <button
@@ -44,32 +44,42 @@
     @if (view() === 'home') {
       <header class="row">
         <div class="line">
-          <img src="icons/icon-96.png" class="logo" alt="negahdar" />
-          <b class="brand" dir="ltr">negahdar</b>
+          <img src="icons/icon-96.png" class="logo" alt="نگهدار" />
+          <b class="brand">نگهدار</b>
         </div>
         <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
       </header>
       @if (!s.assets().length) {
         <section class="welcome">
-          <div class="art">
-            <div class="orbit"></div>
-            <i icon="ShieldCheck"></i><span><i icon="Check"></i></span>
+          <div class="landing-badge onboarding-badge">
+            <img src="icons/icon-192.png" alt="لوگوی نگهدار" />
           </div>
-          <h1>به <span dir="ltr">negahdar</span> خوش آمدید</h1>
-          <p>سرویس‌ها، قطعات و هزینه‌های وسایلتان را یک‌جا نگه دارید.</p>
+          <h1>به نگهدار خوش آمدید</h1>
+          <p>سرویس‌ها، قطعات، گارانتی و هزینه‌های وسایلتان را یک‌جا نگه دارید.</p>
         </section>
         <h2>از کدام وسیله شروع کنیم؟</h2>
-        <button type="button" class="card choice" (click)="create(true)">
-          <span class="badge"><i icon="Car"></i></span
-          ><span>خودرو<small>با قالب آمادهٔ سرویس‌ها</small></span
-          ><i icon="ChevronLeft"></i>
-        </button>
-        <button type="button" class="card choice" (click)="create(false)">
-          <span class="badge amber"><i icon="Package"></i></span
-          ><span>وسیله دلخواه<small>دوچرخه، لوازم خانگی و…</small></span
-          ><i icon="ChevronLeft"></i>
-        </button>
+        <div class="template-grid">
+          @for (t of templates; track t.category) {
+            <button
+              type="button"
+              class="card template-card"
+              [class.template-wide]="t.category === 'general'"
+              (click)="createTemplate(t)"
+            >
+              <span class="badge" [class.amber]="t.category === 'general'">
+                <i [icon]="t.icon"></i>
+              </span>
+              <div>
+                <b>{{ t.title }}</b>
+                <small>{{ t.subtitle }}</small>
+              </div>
+            </button>
+          }
+        </div>
         <div class="center">
+          <button type="button" class="link" (click)="openTemplateRequest()">
+            وسیله شما در این لیست نیست؟ درخواست قالب جدید بفرستید
+          </button>
           <small>اطلاعات فقط روی همین دستگاه ذخیره می‌شود.</small>
           <a class="link" routerLink="/app/settings">بازیابی از فایل بکاپ</a>
         </div>
@@ -110,7 +120,7 @@
                 <img class="asset-thumb" [src]="photoSrc(c.a.photoBase64)" [alt]="c.a.name" />
               } @else {
                 <span class="badge">
-                  <i [icon]="c.a.category === 'vehicle' ? 'Car' : 'Package'"></i>
+                  <i [icon]="categoryIcon(c.a.category)"></i>
                 </span>
               }
               <div>
@@ -137,15 +147,28 @@
     } @else if (a(); as asset) {
       <header class="stickyHead">
         <div class="row">
-          <button type="button" class="switch" (click)="open('switch')">
-            @if (asset.photoBase64) {
-              <img class="asset-thumb-sm" [src]="photoSrc(asset.photoBase64)" [alt]="asset.name" />
-            } @else {
-              <i [icon]="asset.category === 'vehicle' ? 'Car' : 'Package'"></i>
-            }
-            <span>{{ asset.name }}</span>
-            <i icon="ChevronDown"></i>
-          </button>
+          <div class="line switch-group">
+            <button
+              type="button"
+              class="header-avatar-btn"
+              aria-label="ویرایش وسیله و عکس"
+              (click)="edit()"
+            >
+              @if (asset.photoBase64) {
+                <img
+                  class="asset-thumb-sm"
+                  [src]="photoSrc(asset.photoBase64)"
+                  [alt]="asset.name"
+                />
+              } @else {
+                <span class="avatar-icon-sm"><i [icon]="categoryIcon(asset.category)"></i></span>
+              }
+            </button>
+            <button type="button" class="switch" (click)="open('switch')">
+              <span>{{ asset.name }}</span>
+              <i icon="ChevronDown"></i>
+            </button>
+          </div>
           <div class="line">
             <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
             <button type="button" aria-label="گزینه‌ها" (click)="open('menu')">
@@ -294,7 +317,7 @@
                 @if (v.photoBase64) {
                   <img class="asset-thumb-sm" [src]="photoSrc(v.photoBase64)" [alt]="v.name" />
                 } @else {
-                  <i [icon]="v.category === 'vehicle' ? 'Car' : 'Package'"></i>
+                  <i [icon]="categoryIcon(v.category)"></i>
                 }
                 <span>{{ v.name }}</span>
               </span>
@@ -309,16 +332,38 @@
           </button>
         }
         @case ('choose') {
-          <button type="button" class="option" (click)="create(true)">
-            <i icon="Car"></i>خودرو (قالب آماده)
-          </button>
-          <button type="button" class="option" (click)="create(false)">
-            <i icon="Package"></i>وسیله دلخواه
+          <div class="template-grid">
+            @for (t of templates; track t.category) {
+              <button
+                type="button"
+                class="card template-card"
+                [class.template-wide]="t.category === 'general'"
+                (click)="createTemplate(t)"
+              >
+                <span class="badge" [class.amber]="t.category === 'general'">
+                  <i [icon]="t.icon"></i>
+                </span>
+                <div>
+                  <b>{{ t.title }}</b>
+                  <small>{{ t.subtitle }}</small>
+                </div>
+              </button>
+            }
+          </div>
+          <button type="button" class="link full" (click)="openTemplateRequest()">
+            وسیله شما در این لیست نیست؟ درخواست قالب جدید بفرستید
           </button>
         }
         @case ('menu') {
-          <button type="button" class="option" (click)="edit()">ویرایش وسیله</button>
-          <button type="button" class="option danger" (click)="removeAsset()">حذف وسیله</button>
+          <button type="button" class="option" (click)="edit()">
+            <i icon="Pencil"></i>ویرایش وسیله
+          </button>
+          <button type="button" class="option" [disabled]="pdfBusy()" (click)="exportPdf()">
+            <i icon="FileText"></i>{{ pdfBusy() ? 'در حال ساخت PDF…' : 'خروجی PDF دفترچه سرویس' }}
+          </button>
+          <button type="button" class="option danger" (click)="removeAsset()">
+            <i icon="Trash2"></i>حذف وسیله
+          </button>
         }
         @case ('rule') {
           <label>عنوان<input [(ngModel)]="rule.title" /></label>
@@ -355,9 +400,6 @@
         }
         @default {
           @if (modal() !== 'usage') {
-            <label
-              >نام وسیله<input [(ngModel)]="draft.name" placeholder="مثلاً پژو ۲۰۶ یا دوچرخه"
-            /></label>
             <div class="photo-field">
               <span class="field-label">عکس وسیله (اختیاری)</span>
               @if (draft.photoBase64) {
@@ -393,7 +435,30 @@
                 </label>
               }
             </div>
-            @if (draft.category === 'general' || modal() === 'edit') {
+            <label
+              >نام وسیله<input [(ngModel)]="draft.name" placeholder="مثلاً پژو ۲۰۶ یا فیلتر آب"
+            /></label>
+            @if (modal() === 'new' && draft.category === 'appliance') {
+              <div class="photo-field">
+                <span class="field-label">نوع دستگاه خانگی</span>
+                <div class="wrap">
+                  @for (p of appliancePresets; track p.id) {
+                    <button
+                      type="button"
+                      class="chip"
+                      [class.chosen]="appliancePreset === p.id"
+                      (click)="appliancePreset = p.id"
+                    >
+                      {{ p.label }}
+                    </button>
+                  }
+                </div>
+                <small>{{ fa(selectedApplianceRuleCount()) }} یادآور آماده اضافه می‌شود.</small>
+              </div>
+            }
+            @if (
+              modal() === 'edit' || draft.category === 'bicycle' || draft.category === 'general'
+            ) {
               <label
                 >واحد کارکرد<select [(ngModel)]="draft.usageUnit">
                   <option value="none">ندارد (فقط تاریخ)</option>
@@ -401,8 +466,8 @@
                   <option value="hours">ساعت</option>
                 </select></label
               >
-            } @else {
-              <p>۸ قانون آمادهٔ خودرو به رادار اضافه می‌شود.</p>
+            } @else if (modal() === 'new' && draft.category !== 'appliance') {
+              <p>قالب سرویس‌های آمادهٔ این وسیله به رادار اضافه می‌شود.</p>
             }
           }
           @if (draft.usageUnit !== 'none') {
@@ -415,6 +480,20 @@
                 [(ngModel)]="draft.currentUsage"
               />
             </label>
+          }
+          @if (modal() !== 'usage') {
+            <details class="warranty-details">
+              <summary>اطلاعات خرید و گارانتی (اختیاری)</summary>
+              <jalali-date-field label="تاریخ خرید" [(ngModel)]="draft.purchaseDate" />
+              <jalali-date-field label="پایان گارانتی" [(ngModel)]="draft.warrantyUntil" />
+              <label>
+                شرکت گارانتی
+                <input
+                  [(ngModel)]="draft.warrantyProvider"
+                  placeholder="مثلاً ایران‌خودرو، گلدیران یا متفرقه"
+                />
+              </label>
+            </details>
           }
           @if (modal() === 'edit') {
             <button type="button" class="option danger" (click)="removeAsset()">حذف وسیله</button>
@@ -440,6 +519,9 @@
         </div>
       }
     </sheet>
+  }
+  @if (feedbackOpen()) {
+    <feedback-sheet initialMode="template_request" (close)="feedbackOpen.set(false)" />
   }
   @if (toast.text()) {
     <aside role="status">{{ toast.text() }}</aside>

@@ -2,6 +2,7 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetStoreService } from './core/services/asset-store.service';
 import { JalaliService } from './core/services/jalali.service';
+import { buildPdfReportModel } from './core/services/pdf-report-model';
 import { fa, unit, latin } from './core/services/numbers';
 import { ServiceLog } from './core/models/schema.models';
 import { Icon, Sheet, Toast } from './ui';
@@ -13,15 +14,27 @@ import { Icon, Sheet, Toast } from './ui';
     <section class="summary">
       <div class="row">
         <h2>جمع هزینه‌ها</h2>
-        <button
-          type="button"
-          class="year-picker-btn"
-          aria-label="فیلتر سال هزینه‌ها"
-          (click)="yearSheet.set(true)"
-        >
-          <span>{{ year() ? fa(+year()).replace('٬', '') : 'همه زمان‌ها' }}</span>
-          <i icon="ChevronDown"></i>
-        </button>
+        <div class="line">
+          <button
+            type="button"
+            class="year-picker-btn"
+            aria-label="خروجی PDF دفترچه سرویس"
+            [disabled]="exporting()"
+            (click)="exportPdf()"
+          >
+            <i icon="FileText"></i>
+            <span>{{ exporting() ? 'در حال ساخت…' : 'خروجی PDF' }}</span>
+          </button>
+          <button
+            type="button"
+            class="year-picker-btn"
+            aria-label="فیلتر سال هزینه‌ها"
+            (click)="yearSheet.set(true)"
+          >
+            <span>{{ year() ? fa(+year()).replace('٬', '') : 'همه زمان‌ها' }}</span>
+            <i icon="ChevronDown"></i>
+          </button>
+        </div>
       </div>
       <strong>{{ fa(costs().parts + costs().labor) }} <small>تومان</small></strong>
       <div class="grid2">
@@ -125,6 +138,7 @@ export class Timeline {
   latin = latin;
   year = signal('');
   yearSheet = signal(false);
+  exporting = signal(false);
   search = signal('');
   tag = signal('');
   image = signal('');
@@ -159,6 +173,26 @@ export class Timeline {
           .includes(latin(this.search().trim()).toLowerCase()),
     ),
   );
+
+  async exportPdf() {
+    if (this.exporting() || !this.s.active()) return;
+    this.exporting.set(true);
+    try {
+      const model = buildPdfReportModel(
+        this.s.active(),
+        this.s.currentRules(),
+        this.s.currentLogs(),
+        { jalali: this.j, yearFilter: this.year() || undefined },
+      );
+      const { exportAssetLogbookPdf } = await import('./core/services/pdf-export.service');
+      await exportAssetLogbookPdf(model);
+      this.toast.show('فایل PDF آماده شد');
+    } catch {
+      this.toast.show('ساخت فایل PDF ممکن نشد');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
 
   async remove(l: ServiceLog) {
     if (confirm('سرویس و عکس‌های آن حذف شوند؟'))

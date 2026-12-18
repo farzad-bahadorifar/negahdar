@@ -1,6 +1,11 @@
 import { RadarService } from './radar.service';
 import { MaintenanceRule, ServiceLog } from '../models/schema.models';
-import { vehicleTemplate } from '../templates/asset-templates';
+import {
+  APPLIANCE_PRESETS,
+  ASSET_TEMPLATES,
+  createTemplateRules,
+  vehicleTemplate,
+} from '../templates/asset-templates';
 const radar = new RadarService();
 const rule: MaintenanceRule = {
   id: 'r',
@@ -98,5 +103,35 @@ describe('RadarService', () => {
       remainingUsage: 700,
     });
     expect(radar.calculate(oilRule, [oilLog], 15000, new Date(2026, 0, 10)).status).toBe('overdue');
+  });
+
+  it('provides all 5 expanded asset templates and appliance sub-presets', () => {
+    const assetId = '11111111-1111-4111-8111-111111111111';
+    expect(ASSET_TEMPLATES.map((t) => t.category)).toEqual([
+      'vehicle',
+      'motorcycle',
+      'bicycle',
+      'appliance',
+      'general',
+    ]);
+
+    const motoRules = createTemplateRules('motorcycle', assetId);
+    expect(motoRules).toHaveLength(5);
+    expect(motoRules[0]).toMatchObject({
+      title: 'روغن موتور',
+      intervalUsage: 1000,
+      intervalDays: 60,
+    });
+
+    const bikeRules = createTemplateRules('bicycle', assetId);
+    expect(bikeRules).toHaveLength(4);
+    expect(bikeRules[1]).toMatchObject({ title: 'بررسی باد و آج لاستیک', intervalDays: 30 });
+
+    for (const preset of APPLIANCE_PRESETS) {
+      const rules = createTemplateRules('appliance', assetId, preset.id);
+      expect(rules.length).toBeGreaterThanOrEqual(2);
+    }
+
+    expect(createTemplateRules('general', assetId)).toEqual([]);
   });
 });

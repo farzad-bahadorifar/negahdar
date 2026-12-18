@@ -26,7 +26,7 @@ describe('app.config & SemVer helpers', () => {
       owner: 'farzad-bahadorifar',
       repo: 'negahdar',
     });
-    expect(APP_CONFIG.version).toBe('1.1.0');
+    expect(APP_CONFIG.version).toBe('1.2.0');
   });
 
   it('compares SemVer strings accurately', () => {
@@ -112,18 +112,18 @@ describe('UpdateCheckService', () => {
     fetchSpy.mockResolvedValue(
       new Response(
         JSON.stringify({
-          tag_name: 'v1.2.0',
-          html_url: 'https://github.com/farzad-bahadorifar/negahdar/releases/tag/v1.2.0',
+          tag_name: 'v1.3.0',
+          html_url: 'https://github.com/farzad-bahadorifar/negahdar/releases/tag/v1.3.0',
           assets: [
             {
-              name: 'negahdar-v1.2.0-debug.apk',
+              name: 'negahdar-v1.3.0-debug.apk',
               browser_download_url:
-                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-debug.apk',
+                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.3.0/negahdar-v1.3.0-debug.apk',
             },
             {
-              name: 'negahdar-v1.2.0-release.apk',
+              name: 'negahdar-v1.3.0-release.apk',
               browser_download_url:
-                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-release.apk',
+                'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.3.0/negahdar-v1.3.0-release.apk',
             },
           ],
         }),
@@ -135,16 +135,16 @@ describe('UpdateCheckService', () => {
     await svc.checkIfDue();
 
     expect(svc.availableRelease()).toMatchObject({
-      version: '1.2.0',
-      tagName: 'v1.2.0',
+      version: '1.3.0',
+      tagName: 'v1.3.0',
       downloadUrl:
-        'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.2.0/negahdar-v1.2.0-release.apk',
+        'https://github.com/farzad-bahadorifar/negahdar/releases/download/v1.3.0/negahdar-v1.3.0-release.apk',
     });
     expect(svc.showBanner()).toBe(true);
 
     await svc.dismissBanner();
     expect(svc.showBanner()).toBe(false);
-    expect((await db.meta.get(META_DISMISSED_UPDATE_VERSION))?.value).toBe('1.2.0');
+    expect((await db.meta.get(META_DISMISSED_UPDATE_VERSION))?.value).toBe('1.3.0');
   });
 
   it('handles 404 gracefully when no GitHub release has been published yet', async () => {

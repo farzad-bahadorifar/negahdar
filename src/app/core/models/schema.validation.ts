@@ -7,10 +7,13 @@ const base = { id, createdAt: date, updatedAt: date };
 export const asset = z.object({
   ...base,
   name: text.min(1),
-  category: z.enum(['vehicle', 'general']),
+  category: z.enum(['vehicle', 'motorcycle', 'bicycle', 'appliance', 'general']),
   usageUnit: z.enum(['none', 'km', 'hours']),
   currentUsage: amount,
   photoBase64: text.optional(),
+  purchaseDate: z.union([date, z.iso.date()]).optional(),
+  warrantyUntil: z.union([date, z.iso.date()]).optional(),
+  warrantyProvider: text.optional(),
   specs: z.array(z.object({ key: text, value: text })),
   parts: z.array(
     z.object({

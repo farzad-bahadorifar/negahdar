@@ -1,6 +1,8 @@
-import { Component, OnDestroy, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetStoreService, Part } from './core/services/asset-store.service';
+import { JalaliService } from './core/services/jalali.service';
+import { getWarrantyStatus } from './core/services/warranty';
 import { Asset } from './core/models/schema.models';
 import { Sheet, Icon, Toast } from './ui';
 
@@ -11,6 +13,36 @@ import { Sheet, Icon, Toast } from './ui';
     <button type="button" class="soft full" (click)="copy()">
       <i icon="Clipboard"></i>کپی متن برای خرید / ارسال
     </button>
+    @if (hasWarranty()) {
+      <section class="card warranty-card">
+        <div class="row">
+          <h2>گارانتی و خرید</h2>
+          @if (warrantyStatus(); as ws) {
+            <span class="pill" [class]="ws.tone">{{ ws.label }}</span>
+          }
+        </div>
+        <div class="warranty-rows">
+          @if (a().purchaseDate) {
+            <div class="row">
+              <small>تاریخ خرید</small>
+              <b>{{ j.format(a().purchaseDate) }}</b>
+            </div>
+          }
+          @if (a().warrantyUntil) {
+            <div class="row">
+              <small>پایان گارانتی</small>
+              <b>{{ j.format(a().warrantyUntil) }}</b>
+            </div>
+          }
+          @if (a().warrantyProvider) {
+            <div class="row">
+              <small>شرکت گارانتی</small>
+              <b>{{ a().warrantyProvider }}</b>
+            </div>
+          }
+        </div>
+      </section>
+    }
     <section class="card">
       <div class="row">
         <h2>مشخصات ثابت وسیله</h2>
@@ -109,7 +141,7 @@ import { Sheet, Icon, Toast } from './ui';
             ></textarea>
           </label>
         } @else {
-          @if (a().category === 'vehicle') {
+          @if (a().category === 'vehicle' || a().category === 'motorcycle') {
             <div class="wrap">
               @for (chip of specChips; track chip) {
                 <button
@@ -139,6 +171,7 @@ import { Sheet, Icon, Toast } from './ui';
 })
 export class Specs implements OnDestroy {
   s = inject(AssetStoreService);
+  j = inject(JalaliService);
   a = this.s.active;
   toast = inject(Toast);
   readonly specChips = ['موتور', 'مدل', 'رنگ', 'باتری', 'نوع روغن', 'سایز لاستیک', 'پلاک'];
@@ -150,6 +183,11 @@ export class Specs implements OnDestroy {
   idx = 0;
   p!: Part;
   spec!: Asset['specs'][number];
+
+  hasWarranty = computed(() =>
+    Boolean(this.a()?.purchaseDate || this.a()?.warrantyUntil || this.a()?.warrantyProvider),
+  );
+  warrantyStatus = computed(() => getWarrantyStatus(this.a()?.warrantyUntil));
 
   private notesTimer = 0;
   private notesDirty = false;

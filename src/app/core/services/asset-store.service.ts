@@ -1,37 +1,46 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { db } from '../db/negahdar.db';
 import { Asset, Attachment, MaintenanceRule, ServiceLog } from '../models/schema.models';
-import { vehicleTemplate } from '../templates/asset-templates';
+import { AppliancePresetId, createTemplateRules } from '../templates/asset-templates';
 import { RadarService } from './radar.service';
 import { BackupService } from './backup.service';
 import { MigrationService } from './migration.service';
+import { Theme, ThemeService } from './theme.service';
 import { SyncManagerService } from '../sync/sync-manager.service';
 import { asset, rule, log, attachment } from '../models/schema.validation';
+
 export const stamp = () => ({
   id: crypto.randomUUID(),
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 });
+
 export type Part = Asset['parts'][number];
-export type Theme = 'system' | 'light' | 'dark';
+export type { Theme };
+
 @Injectable({ providedIn: 'root' })
 export class AssetStoreService {
   readonly backup = inject(BackupService);
   readonly migration = inject(MigrationService);
   readonly sync = inject(SyncManagerService);
+  private themeService = inject(ThemeService);
   private radar = inject(RadarService);
+
   assets = signal<Asset[]>([]);
   rules = signal<MaintenanceRule[]>([]);
   logs = signal<ServiceLog[]>([]);
   photos = signal<Attachment[]>([]);
-  theme = signal<Theme>('system');
+  theme = this.themeService.theme;
   last = signal('');
+  changeVersion = signal(0);
+
   active = computed(() => this.assets().find((a) => a.id === this.last()) ?? this.assets()[0]);
   currentRules = computed(() => this.rules().filter((r) => r.assetId === this.active()?.id));
   currentLogs = computed(() => this.logs().filter((l) => l.assetId === this.active()?.id));
   ready = this.refresh();
+
   async refresh() {
-    const [assets, rules, logs, photos, theme, last] = await db.transaction('r', db.tables, () =>
+    const [assets, rules, logs, photos, themeRow, last] = await db.transaction('r', db.tables, () =>
       Promise.all([
         db.assets.toArray(),
         db.rules.toArray(),
@@ -47,17 +56,22 @@ export class AssetStoreService {
       logs.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     );
     this.photos.set(photos);
-    this.theme.set((theme?.value as Theme) ?? 'system');
+    if (themeRow?.value) {
+      this.themeService.set(themeRow.value as Theme);
+    }
     this.last.set(last?.value ?? '');
   }
+
   async setTheme(value: Theme) {
     await db.meta.put({ key: 'theme', value });
-    this.theme.set(value);
+    this.themeService.set(value);
   }
+
   async select(value: string) {
     await db.meta.put({ key: 'lastActiveAssetId', value });
     this.last.set(value);
   }
+
   health(a: Asset) {
     return this.rules()
       .filter((r) => r.assetId === a.id)
@@ -70,22 +84,27 @@ export class AssetStoreService {
         ),
       }));
   }
+
   private async write(fn: () => Promise<void>) {
     await db.transaction('rw', db.tables, fn);
     await this.refresh();
+    this.changeVersion.update((v) => v + 1);
   }
-  async saveAsset(input: Asset, create = false) {
+
+  async saveAsset(input: Asset, create = false, appliancePreset?: AppliancePresetId) {
     const a = asset.parse({ ...input, updatedAt: new Date().toISOString() });
     await this.write(async () => {
       if (create) {
         await db.assets.add(a);
-        if (a.category === 'vehicle') await db.rules.bulkAdd(vehicleTemplate(a.id).rules);
+        const templateRules = createTemplateRules(a.category, a.id, appliancePreset);
+        if (templateRules.length) await db.rules.bulkAdd(templateRules);
         await db.meta.put({ key: 'lastActiveAssetId', value: a.id });
       } else {
         await db.assets.put(a);
       }
     });
   }
+
   async deleteAsset(id: string) {
     await this.write(async () => {
       const logs = db.logs.where('assetId').equals(id);
@@ -99,11 +118,13 @@ export class AssetStoreService {
       if (this.last() === id) await db.meta.delete('lastActiveAssetId');
     });
   }
+
   async saveRule(r: MaintenanceRule) {
     await this.write(async () => {
       await db.rules.put(rule.parse({ ...r, updatedAt: new Date().toISOString() }));
     });
   }
+
   async deleteRule(id: string) {
     await this.write(async () => {
       await db.logs
@@ -115,6 +136,7 @@ export class AssetStoreService {
       await db.rules.delete(id);
     });
   }
+
   async saveLog(
     input: ServiceLog,
     photos: Attachment[],
@@ -143,14 +165,17 @@ export class AssetStoreService {
       await db.attachments.bulkAdd(photos.map((p) => attachment.parse({ ...p, logId: entry.id })));
     });
   }
+
   async deleteLog(id: string) {
     await this.write(async () => {
       await db.attachments.where('logId').equals(id).delete();
       await db.logs.delete(id);
     });
   }
+
   async restore(file: File) {
     await this.backup.importFile(file);
     await this.refresh();
+    this.changeVersion.update((v) => v + 1);
   }
 }

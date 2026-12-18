@@ -3,14 +3,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { APP_CONFIG } from './core/config/app.config';
 import { AssetStoreService, Theme } from './core/services/asset-store.service';
+import { NotificationService } from './core/services/notification.service';
 import { UpdateCheckService } from './core/services/update-check.service';
 import { fa } from './core/services/numbers';
 import { SCHEMA_VERSION } from './core/models/schema.models';
-import { Icon, Toast } from './ui';
+import { FeedbackSheet } from './feedback-sheet';
+import { Icon, Sheet, Toast } from './ui';
 
 @Component({
   selector: 'settings-page',
-  imports: [Icon, RouterLink],
+  imports: [Icon, RouterLink, Sheet, FeedbackSheet],
   template: `
     <header class="row page-head">
       <h1>تنظیمات</h1>
@@ -25,6 +27,53 @@ import { Icon, Toast } from './ui';
           </button>
         }
       </nav>
+    </section>
+    <section class="card">
+      <div class="row">
+        <h2>یادآورها و اعلان‌ها</h2>
+        @if (notif.isNative && notif.prefs().enabled) {
+          <span class="pill ok">{{ fa(notif.scheduledCount()) }} یادآور فعال</span>
+        }
+      </div>
+      @if (notif.isNative) {
+        <label class="row line toggle-row">
+          <span>فعال‌سازی اعلان‌های آفلاین</span>
+          <input
+            type="checkbox"
+            [checked]="notif.prefs().enabled"
+            [disabled]="notif.busy()"
+            (change)="toggleNotifications($any($event.target).checked)"
+          />
+        </label>
+        @if (notif.permissionDenied()) {
+          <small class="danger">
+            مجوز ارسال اعلان داده نشد. از تنظیمات اندروید اعلان‌های Negahdar را فعال کنید.
+          </small>
+        }
+        <button type="button" class="row divided settings-btn-row" (click)="hourSheet.set(true)">
+          <span class="line"><i icon="Clock"></i>ساعت یادآوری</span>
+          <span class="pill">{{ hourLabel(notif.prefs().hour) }}</span>
+        </button>
+        <label class="row divided line toggle-row">
+          <span>یادآور ماهانهٔ ثبت کارکرد</span>
+          <input
+            type="checkbox"
+            [checked]="notif.prefs().monthlyUsageCheckin"
+            [disabled]="notif.busy()"
+            (change)="notif.setMonthlyCheckin($any($event.target).checked)"
+          />
+        </label>
+        <button
+          type="button"
+          class="outline full"
+          [disabled]="notif.busy()"
+          (click)="sendTestNotification()"
+        >
+          <i icon="Bell"></i>ارسال اعلان آزمایشی
+        </button>
+      } @else {
+        <p>اعلان‌های زمان‌بندی‌شده آفلاین در نسخه اندروید فعال هستند.</p>
+      }
     </section>
     <section class="card">
       <div class="row">
@@ -59,8 +108,17 @@ import { Icon, Toast } from './ui';
         />
       </label>
       <small class="helper-caption">
-        فرمت پشتیبانی‌شده: فایل بکاپ <span dir="ltr">negahdar</span> (<span dir="ltr">.json</span>)
+        فرمت پشتیبانی‌شده: فایل بکاپ نگهدار (<span dir="ltr">.json</span>)
       </small>
+    </section>
+    <section class="card">
+      <div class="row">
+        <h2>پیشنهاد قالب جدید، نقد و گزارش مشکل</h2>
+      </div>
+      <p>وسیله‌ای دارید که قالبش آماده نیست یا پیشنهادی برای بهتر شدن نگهدار دارید؟</p>
+      <button type="button" class="soft full" (click)="feedbackOpen.set(true)">
+        <i icon="MessageSquarePlus"></i>ارسال درخواست قالب یا بازخورد
+      </button>
     </section>
     <section class="card">
       <div class="row">
@@ -72,7 +130,7 @@ import { Icon, Toast } from './ui';
       @if (update.availableRelease(); as rel) {
         <div class="update-card">
           <strong
-            >نسخه جدید <span dir="ltr">negahdar</span> (<span dir="ltr">{{ rel.tagName }}</span
+            >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
             >) منتشر شده است</strong
           >
           <p>
@@ -132,20 +190,44 @@ import { Icon, Toast } from './ui';
     </section>
     <div class="center">
       <a class="link" [href]="repoUrl" target="_blank" rel="noopener noreferrer">
-        کد متن‌باز <span dir="ltr">negahdar</span> در GitHub
+        کد متن‌باز نگهدار در GitHub
       </a>
       <small
         >نسخه <span dir="ltr">v{{ version }}</span></small
       >
     </div>
+
+    @if (hourSheet()) {
+      <sheet title="ساعت ارسال یادآورها" (close)="hourSheet.set(false)">
+        @for (opt of hourOptions; track opt.hour) {
+          <button
+            type="button"
+            class="row option"
+            (click)="notif.setHour(opt.hour); hourSheet.set(false)"
+          >
+            <span>{{ opt.label }}</span>
+            @if (notif.prefs().hour === opt.hour) {
+              <i icon="Check"></i>
+            }
+          </button>
+        }
+      </sheet>
+    }
+
+    @if (feedbackOpen()) {
+      <feedback-sheet initialMode="feedback" (close)="feedbackOpen.set(false)" />
+    }
   `,
 })
 export class SettingsPage {
   s = inject(AssetStoreService);
+  notif = inject(NotificationService);
   update = inject(UpdateCheckService);
   router = inject(Router);
   toast = inject(Toast);
   busy = signal(false);
+  hourSheet = signal(false);
+  feedbackOpen = signal(false);
   fa = fa;
   schema = SCHEMA_VERSION;
   version = APP_CONFIG.version;
@@ -156,6 +238,11 @@ export class SettingsPage {
     { value: 'light', label: 'روشن', icon: 'Sun' },
     { value: 'dark', label: 'تیره', icon: 'Moon' },
     { value: 'system', label: 'خودکار', icon: 'Monitor' },
+  ] as const;
+  hourOptions = [
+    { hour: 8, label: '۸ صبح' },
+    { hour: 10, label: '۱۰ صبح' },
+    { hour: 18, label: '۶ عصر' },
   ] as const;
   labels: Record<string, string> = {
     local: 'فقط روی همین دستگاه (Local)',
@@ -178,6 +265,26 @@ export class SettingsPage {
       ? fa(Math.ceil(bytes / 1024)) + ' کیلوبایت'
       : fa(Math.round(bytes / 10485.76) / 100) + ' مگابایت';
   });
+
+  hourLabel(hour: number): string {
+    return this.hourOptions.find((o) => o.hour === hour)?.label ?? `${fa(hour)}:۰۰`;
+  }
+
+  async toggleNotifications(enabled: boolean) {
+    const ok = await this.notif.setEnabled(enabled);
+    if (enabled && ok) {
+      this.toast.show('یادآورهای آفلاین فعال شدند');
+    } else if (!enabled) {
+      this.toast.show('اعلان‌ها غیرفعال شدند');
+    }
+  }
+
+  async sendTestNotification() {
+    const ok = await this.notif.sendTestNotification();
+    this.toast.show(
+      ok ? 'اعلان آزمایشی تا ۳ ثانیهٔ دیگر نمایش داده می‌شود' : 'امکان ارسال اعلان آزمایشی نیست',
+    );
+  }
 
   async theme(t: Theme) {
     try {

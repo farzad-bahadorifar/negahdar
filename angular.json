@@ -54,7 +54,13 @@
             "outputPath": {
               "base": "dist/negahdar",
               "browser": "browser"
-            }
+            },
+            "allowedCommonJsDependencies": [
+              "core-js",
+              "raf",
+              "rgbcolor",
+              "html2canvas"
+            ]
           },
           "configurations": {
             "production": {

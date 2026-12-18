@@ -38,11 +38,14 @@ it('round trips assets with optional photoBase64 and legacy assets through Index
   };
   const photoAsset = {
     id: crypto.randomUUID(),
-    category: 'vehicle' as const,
+    category: 'motorcycle' as const,
     usageUnit: 'km' as const,
     currentUsage: 42000,
     photoBase64: 'data:image/jpeg;base64,YQ==',
-    name: 'خودرو با عکس',
+    purchaseDate: '2024-03-20',
+    warrantyUntil: '2027-03-20',
+    warrantyProvider: 'شرکت آزمون',
+    name: 'موتور با عکس و گارانتی',
     specs: [],
     parts: [],
     createdAt: date,

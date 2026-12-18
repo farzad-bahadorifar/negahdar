@@ -12,17 +12,17 @@ import { Icon } from './ui';
     <main class="landing-main">
       <header class="row landing-top">
         <div class="line">
-          <img src="icons/icon-96.png" class="logo" alt="negahdar" />
-          <b class="brand" dir="ltr">negahdar</b>
+          <img src="icons/icon-96.png" class="logo" alt="نگهدار" />
+          <b class="brand">نگهدار</b>
         </div>
         <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
       </header>
 
       <section class="landing-hero">
         <div class="landing-badge">
-          <img src="icons/icon-192.png" alt="لوگوی negahdar" />
+          <img src="icons/icon-192.png" alt="لوگوی نگهدار" />
         </div>
-        <h1 dir="ltr">negahdar</h1>
+        <h1>نگهدار</h1>
         <p class="landing-lead">
           نگهداری از وسایل شخصی — سرویس‌ها، هزینه‌ها و کد قطعات خودرو و وسایل خود را کاملاً آفلاین و
           یک‌جا نگه دارید.
@@ -86,7 +86,7 @@ import { Icon } from './ui';
 
       <div class="center landing-footer">
         <a class="link" [href]="repoUrl" target="_blank" rel="noopener noreferrer">
-          <i icon="ExternalLink"></i>مخزن متن‌باز negahdar در GitHub
+          <i icon="ExternalLink"></i>کد متن‌باز نگهدار در GitHub
         </a>
         <small dir="ltr">v{{ version }}</small>
       </div>

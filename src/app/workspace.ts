@@ -1,12 +1,24 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
+import { JalaliService } from './core/services/jalali.service';
+import { NotificationService } from './core/services/notification.service';
+import { buildPdfReportModel } from './core/services/pdf-report-model';
 import { UpdateCheckService } from './core/services/update-check.service';
 import { assetPhotoSrc, compressAssetPhoto } from './core/services/compress-image';
+import {
+  APPLIANCE_PRESETS,
+  ASSET_TEMPLATES,
+  AppliancePresetId,
+  AssetTemplateMeta,
+  categoryIcon,
+} from './core/templates/asset-templates';
 import { Asset, MaintenanceRule, ServiceLog } from './core/models/schema.models';
 import { fa, formatIntervalDays, parseNumber, unit } from './core/services/numbers';
+import { FeedbackSheet } from './feedback-sheet';
+import { JalaliDateField } from './jalali-date-field';
 import { NumberInput } from './number-input';
 import { Icon, Sheet, Toast } from './ui';
 import { SettingsPage } from './settings';
@@ -25,15 +37,20 @@ import { QuickLog } from './quick-log';
     Timeline,
     QuickLog,
     NumberInput,
+    JalaliDateField,
+    FeedbackSheet,
   ],
   templateUrl: './workspace.html',
 })
 export class Workspace {
   s = inject(AssetStoreService);
+  j = inject(JalaliService);
+  notif = inject(NotificationService);
   update = inject(UpdateCheckService);
   router = inject(Router);
   route = inject(ActivatedRoute);
   toast = inject(Toast);
+
   view = signal<'home' | 'asset' | 'settings'>(
     (this.route.snapshot.data['view'] as 'home' | 'asset' | 'settings') ?? 'home',
   );
@@ -43,11 +60,17 @@ export class Workspace {
   modal = signal('');
   busy = signal(false);
   photoBusy = signal(false);
+  pdfBusy = signal(false);
+  feedbackOpen = signal(false);
   a = this.s.active;
   fa = fa;
   unit = unit;
   num = parseNumber;
   photoSrc = assetPhotoSrc;
+  categoryIcon = categoryIcon;
+  templates = ASSET_TEMPLATES;
+  appliancePresets = APPLIANCE_PRESETS;
+  appliancePreset: AppliancePresetId = 'water-filter';
   draft!: Asset;
   rule!: MaintenanceRule;
   months?: number;
@@ -90,15 +113,6 @@ export class Workspace {
   });
 
   constructor() {
-    const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () =>
-      (document.documentElement.dataset['theme'] =
-        this.s.theme() === 'system' ? (media.matches ? 'dark' : 'light') : this.s.theme());
-    effect((cleanup) => {
-      apply();
-      media.addEventListener('change', apply);
-      cleanup(() => media.removeEventListener('change', apply));
-    });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(async (p) => {
       this.modal.set('');
       this.tab.set(0);
@@ -152,16 +166,26 @@ export class Workspace {
     this.modal.set(name);
   }
 
-  create(vehicle: boolean) {
+  openTemplateRequest() {
+    this.modal.set('');
+    this.feedbackOpen.set(true);
+  }
+
+  createTemplate(t: AssetTemplateMeta) {
+    this.appliancePreset = 'water-filter';
     this.draft = {
       ...stamp(),
       name: '',
-      category: vehicle ? 'vehicle' : 'general',
-      usageUnit: vehicle ? 'km' : 'none',
+      category: t.category,
+      usageUnit: t.defaultUsageUnit,
       specs: [],
       parts: [],
     };
     this.open('new');
+  }
+
+  selectedApplianceRuleCount(): number {
+    return this.appliancePresets.find((p) => p.id === this.appliancePreset)?.rules.length ?? 2;
   }
 
   edit(usage = false) {
@@ -187,6 +211,24 @@ export class Workspace {
     this.draft.photoBase64 = undefined;
   }
 
+  async exportPdf() {
+    if (this.pdfBusy() || !this.a()) return;
+    this.pdfBusy.set(true);
+    this.modal.set('');
+    try {
+      const model = buildPdfReportModel(this.a(), this.s.currentRules(), this.s.currentLogs(), {
+        jalali: this.j,
+      });
+      const { exportAssetLogbookPdf } = await import('./core/services/pdf-export.service');
+      await exportAssetLogbookPdf(model);
+      this.toast.show('فایل PDF آماده شد');
+    } catch {
+      this.toast.show('ساخت فایل PDF ممکن نشد');
+    } finally {
+      this.pdfBusy.set(false);
+    }
+  }
+
   async run(work: () => Promise<void>, message: string) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -203,11 +245,14 @@ export class Workspace {
 
   saveAsset() {
     const create = this.modal() === 'new';
-    const a = {
+    const a: Asset = {
       ...this.draft,
       name: this.draft.name.trim(),
       currentUsage: this.draft.usageUnit === 'none' ? undefined : this.num(this.draft.currentUsage),
       photoBase64: this.draft.photoBase64 || undefined,
+      purchaseDate: this.draft.purchaseDate || undefined,
+      warrantyUntil: this.draft.warrantyUntil || undefined,
+      warrantyProvider: this.draft.warrantyProvider?.trim() || undefined,
     };
     if (
       !a.name ||
@@ -223,7 +268,7 @@ export class Workspace {
     )
       return;
     void this.run(async () => {
-      await this.s.saveAsset(a, create);
+      await this.s.saveAsset(a, create, this.appliancePreset);
       if (create) this.go('/app/assets/' + a.id);
     }, 'ذخیره شد');
   }
