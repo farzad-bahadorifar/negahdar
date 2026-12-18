@@ -26,7 +26,7 @@ describe('app.config & SemVer helpers', () => {
       owner: 'farzad-bahadorifar',
       repo: 'negahdar',
     });
-    expect(APP_CONFIG.version).toBe('1.2.0');
+    expect(APP_CONFIG.version).toBe('1.2.1');
   });
 
   it('compares SemVer strings accurately', () => {

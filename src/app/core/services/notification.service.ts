@@ -1,19 +1,34 @@
 import { Capacitor } from '@capacitor/core';
-import { InjectionToken, Injectable, effect, inject, signal } from '@angular/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+import {
+  InjectionToken,
+  Injectable,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import type {
   LocalNotificationSchema,
   LocalNotificationsPlugin,
 } from '@capacitor/local-notifications';
+import { Toast } from '../../ui';
 import { db } from '../db/negahdar.db';
 import { Asset, MaintenanceRule, ServiceLog } from '../models/schema.models';
 import { AssetStoreService } from './asset-store.service';
 import { RadarService } from './radar.service';
 
-export const NOTIFICATION_CHANNEL_ID = 'negahdar_reminders';
+export const NOTIFICATION_CHANNEL_ID = 'negahdar_reminders_v2';
 export const NOTIFICATION_CHANNEL_NAME = 'یادآور سرویس‌های نگهدار';
+export const NOTIFICATION_SMALL_ICON = 'ic_stat_negahdar';
 export const META_NOTIFICATION_PREFS = 'notificationsPrefs';
 export const MONTHLY_CHECKIN_ID = 900001;
+export const TEST_DELAYED_NOTIFICATION_ID = 999998;
 export const TEST_NOTIFICATION_ID = 999999;
+
+const PLUGIN_CALL_TIMEOUT_MS = 5000;
+const PERMISSION_PROMPT_TIMEOUT_MS = 20000;
 
 export interface NotificationPrefs {
   enabled: boolean;
@@ -26,6 +41,13 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   hour: 10,
   monthlyUsageCheckin: true,
 };
+
+export interface NotificationActionResult {
+  ok: boolean;
+  reason?: string;
+}
+
+export type NotificationPermissionSummary = 'unknown' | 'granted' | 'denied' | 'prompt';
 
 export interface NotificationEnv {
   isNativePlatform: () => boolean;
@@ -59,6 +81,22 @@ function localDateAtHour(isoDay: string, offsetDays: number, hour: number): Date
   return new Date(y, m - 1, d + offsetDays, hour, 0, 0, 0);
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(timeoutMessage)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
 export function buildNotificationPlan(
   assets: readonly Asset[],
   rules: readonly MaintenanceRule[],
@@ -71,7 +109,11 @@ export function buildNotificationPlan(
   const radar = new RadarService();
   const assetMap = new Map(assets.map((a) => [a.id, a]));
   const oneShots: { at: Date; item: LocalNotificationSchema }[] = [];
-  const usedIds = new Set<number>([MONTHLY_CHECKIN_ID, TEST_NOTIFICATION_ID]);
+  const usedIds = new Set<number>([
+    MONTHLY_CHECKIN_ID,
+    TEST_DELAYED_NOTIFICATION_ID,
+    TEST_NOTIFICATION_ID,
+  ]);
 
   const allocateId = (seed: string) => {
     let id = hashNotificationId(seed);
@@ -105,8 +147,9 @@ export function buildNotificationPlan(
           title: `یادآور سرویس نزدیک: ${asset.name}`,
           body: `تا ۷ روز دیگر موعد «${r.title}» فرا می‌رسد.`,
           channelId: NOTIFICATION_CHANNEL_ID,
+          smallIcon: NOTIFICATION_SMALL_ICON,
           isExactNotification: false,
-          schedule: { at: weekBeforeAt },
+          schedule: { at: weekBeforeAt, allowWhileIdle: true },
           extra: { route: `/app/assets/${asset.id}` },
         },
       });
@@ -120,8 +163,9 @@ export function buildNotificationPlan(
           title: `موعد سرویس رسید: ${asset.name}`,
           body: `امروز زمان انجام «${r.title}» است.`,
           channelId: NOTIFICATION_CHANNEL_ID,
+          smallIcon: NOTIFICATION_SMALL_ICON,
           isExactNotification: false,
-          schedule: { at: dueAt },
+          schedule: { at: dueAt, allowWhileIdle: true },
           extra: { route: `/app/assets/${asset.id}` },
         },
       });
@@ -140,8 +184,9 @@ export function buildNotificationPlan(
           title: `یادآور پایان گارانتی: ${asset.name}`,
           body: `۱۴ روز تا پایان گارانتی${providerNote} باقی مانده است.`,
           channelId: NOTIFICATION_CHANNEL_ID,
+          smallIcon: NOTIFICATION_SMALL_ICON,
           isExactNotification: false,
-          schedule: { at: warrantyAlertAt },
+          schedule: { at: warrantyAlertAt, allowWhileIdle: true },
           extra: { route: `/app/assets/${asset.id}` },
         },
       });
@@ -166,11 +211,13 @@ export function buildNotificationPlan(
       title: 'یادآور ثبت کارکرد ماهانه',
       body: 'کارکرد فعلی وسایلتان را در نگهدار به‌روزرسانی کنید تا رادار دقیق بماند.',
       channelId: NOTIFICATION_CHANNEL_ID,
+      smallIcon: NOTIFICATION_SMALL_ICON,
       isExactNotification: false,
       schedule: {
         at: nextMonth,
         every: 'month',
         repeats: true,
+        allowWhileIdle: true,
       },
       extra: { route: '/app/home' },
     });
@@ -180,21 +227,42 @@ export function buildNotificationPlan(
 }
 
 @Injectable({ providedIn: 'root' })
-export class NotificationService {
+export class NotificationService implements OnDestroy {
   private env = inject(NOTIFICATION_ENV);
   private store = inject(AssetStoreService);
+  private toast = inject(Toast, { optional: true });
 
   readonly isNative = this.env.isNativePlatform();
   readonly prefs = signal<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
   readonly scheduledCount = signal(0);
-  readonly permissionDenied = signal(false);
+  readonly permissionStatus = signal<NotificationPermissionSummary>('unknown');
+  readonly permissionDenied = computed(() => this.permissionStatus() === 'denied');
+  readonly lastError = signal('');
   readonly busy = signal(false);
+  readonly lastReceived = signal<{ title: string; body: string } | null>(null);
 
   private loaded = false;
   private debounceTimer = 0;
+  private listenerHandle: PluginListenerHandle | null = null;
+  private listenerPromise: Promise<void> | null = null;
+  private foregroundCallback?: (notification: { title: string; body: string }) => void;
+
+  private readonly onVisibilityChange = () => {
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      this.isNative
+    ) {
+      void this.refreshDiagnostics();
+    }
+  };
 
   constructor() {
     void this.loadPrefs();
+
+    if (typeof document !== 'undefined' && this.isNative) {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
 
     effect(() => {
       const version = this.store.changeVersion();
@@ -205,6 +273,20 @@ export class NotificationService {
         this.debounceTimer = window.setTimeout(() => void this.rescheduleAll(), 400);
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.debounceTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    void this.listenerHandle?.remove();
+  }
+
+  onForegroundNotification(
+    callback: (notification: { title: string; body: string }) => void,
+  ): void {
+    this.foregroundCallback = callback;
   }
 
   async loadPrefs(): Promise<void> {
@@ -222,31 +304,60 @@ export class NotificationService {
       // Keep defaults if meta cannot be read.
     } finally {
       this.loaded = true;
-      if (this.isNative && this.prefs().enabled) {
-        await this.rescheduleAll();
+      if (this.isNative) {
+        await this.ensureForegroundListener();
+        await this.refreshDiagnostics();
+        if (this.prefs().enabled) {
+          await this.rescheduleAll();
+        }
       }
     }
   }
 
-  async setEnabled(enabled: boolean): Promise<boolean> {
+  async refreshDiagnostics(): Promise<void> {
+    if (!this.isNative) return;
+    try {
+      const plugin = await this.env.getPlugin();
+      await this.ensureChannel(plugin);
+      const granted = await this.isPermissionGranted(plugin);
+      this.permissionStatus.set(granted ? 'granted' : 'denied');
+      const pending = await withTimeout(
+        plugin.getPending(),
+        PLUGIN_CALL_TIMEOUT_MS,
+        'دریافت لیست یادآورها زمان‌بر شد',
+      );
+      this.scheduledCount.set(pending.notifications.length);
+    } catch {
+      // Keep previous diagnostics without locking UI.
+    }
+  }
+
+  async setEnabled(enabled: boolean): Promise<NotificationActionResult> {
+    if (this.busy()) {
+      return { ok: false, reason: 'عملیات قبلی هنوز در حال انجام است' };
+    }
     this.busy.set(true);
+    this.lastError.set('');
     try {
       if (enabled && this.isNative) {
         const plugin = await this.env.getPlugin();
-        let perm = await plugin.checkPermissions();
-        if (perm.display !== 'granted') {
-          perm = await plugin.requestPermissions();
-        }
-        if (perm.display !== 'granted') {
-          this.permissionDenied.set(true);
+        await this.ensureForegroundListener();
+        await this.ensureChannel(plugin);
+        const granted = await this.ensurePermission(plugin);
+        if (!granted) {
+          const reason = 'مجوز اعلان در تنظیمات گوشی مسدود است';
+          this.lastError.set(reason);
           await this.savePrefs({ ...this.prefs(), enabled: false });
-          return false;
+          return { ok: false, reason };
         }
-        this.permissionDenied.set(false);
       }
       await this.savePrefs({ ...this.prefs(), enabled });
       await this.rescheduleAll();
-      return enabled;
+      return { ok: true };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'تغییر وضعیت اعلان ممکن نشد';
+      this.lastError.set(reason);
+      return { ok: false, reason };
     } finally {
       this.busy.set(false);
     }
@@ -276,11 +387,19 @@ export class NotificationService {
       const plugin = await this.env.getPlugin();
       await this.ensureChannel(plugin);
 
-      const pending = await plugin.getPending();
+      const pending = await withTimeout(
+        plugin.getPending(),
+        PLUGIN_CALL_TIMEOUT_MS,
+        'بررسی یادآورها با خطا مواجه شد',
+      );
       if (pending.notifications.length) {
-        await plugin.cancel({
-          notifications: pending.notifications.map((n) => ({ id: n.id })),
-        });
+        await withTimeout(
+          plugin.cancel({
+            notifications: pending.notifications.map((n) => ({ id: n.id })),
+          }),
+          PLUGIN_CALL_TIMEOUT_MS,
+          'پاک‌سازی یادآورهای قبلی زمان‌بر شد',
+        );
       }
 
       const prefs = this.prefs();
@@ -289,12 +408,14 @@ export class NotificationService {
         return 0;
       }
 
-      const perm = await plugin.checkPermissions();
-      if (perm.display !== 'granted') {
+      const granted = await this.isPermissionGranted(plugin);
+      if (!granted) {
+        this.permissionStatus.set('denied');
         this.scheduledCount.set(0);
         return 0;
       }
 
+      this.permissionStatus.set('granted');
       await this.store.ready;
       const plan = buildNotificationPlan(
         this.store.assets(),
@@ -305,61 +426,209 @@ export class NotificationService {
       );
 
       if (plan.length) {
-        await plugin.schedule({ notifications: plan });
+        await withTimeout(
+          plugin.schedule({ notifications: plan }),
+          PLUGIN_CALL_TIMEOUT_MS,
+          'ثبت زمان‌بندی اعلان‌ها ناموفق بود',
+        );
       }
       this.scheduledCount.set(plan.length);
+      this.lastError.set('');
       return plan.length;
-    } catch {
+    } catch (err) {
+      this.lastError.set(err instanceof Error ? err.message : 'زمان‌بندی اعلان‌ها انجام نشد');
       return 0;
     }
   }
 
-  async sendTestNotification(): Promise<boolean> {
-    if (!this.isNative) return false;
+  async sendTestNotification(): Promise<NotificationActionResult> {
+    if (!this.isNative) {
+      return { ok: false, reason: 'اعلان آزمایشی فقط در نسخه اندروید فعال است' };
+    }
+    if (this.busy()) {
+      return { ok: false, reason: 'لطفاً چند لحظه صبر کنید' };
+    }
     this.busy.set(true);
+    this.lastError.set('');
     try {
       const plugin = await this.env.getPlugin();
-      let perm = await plugin.checkPermissions();
-      if (perm.display !== 'granted') {
-        perm = await plugin.requestPermissions();
+      await this.ensureForegroundListener();
+      const granted = await this.ensurePermission(plugin);
+      if (!granted) {
+        const reason = 'مجوز اعلان در تنظیمات گوشی مسدود است';
+        this.lastError.set(reason);
+        return { ok: false, reason };
       }
-      if (perm.display !== 'granted') {
-        this.permissionDenied.set(true);
-        return false;
-      }
-      this.permissionDenied.set(false);
+
       await this.ensureChannel(plugin);
-      const fireAt = new Date(this.env.now().getTime() + 3000);
-      await plugin.schedule({
-        notifications: [
-          {
-            id: TEST_NOTIFICATION_ID,
-            title: 'یادآور آزمایشی نگهدار',
-            body: 'اعلان‌های آفلاین روی این دستگاه به درستی کار می‌کنند.',
-            channelId: NOTIFICATION_CHANNEL_ID,
-            foreground: true,
-            isExactNotification: false,
-            schedule: { at: fireAt },
-          },
-        ],
-      });
-      return true;
-    } catch {
-      return false;
+      await withTimeout(
+        plugin.schedule({
+          notifications: [
+            {
+              id: TEST_NOTIFICATION_ID,
+              title: 'اعلان آزمایشی نگهدار',
+              body: 'اعلان‌های آفلاین و کانال یادآورها با موفقیت کار می‌کنند.',
+              channelId: NOTIFICATION_CHANNEL_ID,
+              smallIcon: NOTIFICATION_SMALL_ICON,
+              foreground: true,
+              isExactNotification: false,
+            },
+          ],
+        }),
+        PLUGIN_CALL_TIMEOUT_MS,
+        'ارسال اعلان فوری پاسخ نداد',
+      );
+      return { ok: true };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'ارسال اعلان با خطا مواجه شد';
+      this.lastError.set(reason);
+      return { ok: false, reason };
     } finally {
       this.busy.set(false);
     }
   }
 
+  async sendDelayedBackgroundTest(): Promise<NotificationActionResult> {
+    if (!this.isNative) {
+      return { ok: false, reason: 'تست پس‌زمینه فقط در نسخه اندروید فعال است' };
+    }
+    if (this.busy()) {
+      return { ok: false, reason: 'لطفاً چند لحظه صبر کنید' };
+    }
+    this.busy.set(true);
+    this.lastError.set('');
+    try {
+      const plugin = await this.env.getPlugin();
+      await this.ensureForegroundListener();
+      const granted = await this.ensurePermission(plugin);
+      if (!granted) {
+        const reason = 'مجوز اعلان در تنظیمات گوشی مسدود است';
+        this.lastError.set(reason);
+        return { ok: false, reason };
+      }
+
+      await this.ensureChannel(plugin);
+      const fireAt = new Date(this.env.now().getTime() + 10_000);
+      await withTimeout(
+        plugin.schedule({
+          notifications: [
+            {
+              id: TEST_DELAYED_NOTIFICATION_ID,
+              title: 'تست یادآور پس‌زمینه نگهدار',
+              body: 'یادآور زمان‌بندی‌شده حتی پس از خروج از برنامه به درستی عمل کرد.',
+              channelId: NOTIFICATION_CHANNEL_ID,
+              smallIcon: NOTIFICATION_SMALL_ICON,
+              foreground: true,
+              isExactNotification: false,
+              schedule: { at: fireAt, allowWhileIdle: true },
+            },
+          ],
+        }),
+        PLUGIN_CALL_TIMEOUT_MS,
+        'زمان‌بندی تست پس‌زمینه پاسخ نداد',
+      );
+      return { ok: true };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'زمان‌بندی تست پس‌زمینه انجام نشد';
+      this.lastError.set(reason);
+      return { ok: false, reason };
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async ensureForegroundListener(): Promise<void> {
+    if (this.listenerHandle || this.listenerPromise) {
+      return this.listenerPromise ?? Promise.resolve();
+    }
+    this.listenerPromise = (async () => {
+      try {
+        const plugin = await this.env.getPlugin();
+        if (typeof plugin.addListener !== 'function') return;
+        this.listenerHandle = await plugin.addListener('localNotificationReceived', (notif) => {
+          const payload = {
+            title: notif.title ?? 'یادآور نگهدار',
+            body: notif.body ?? '',
+          };
+          this.lastReceived.set(payload);
+          this.foregroundCallback?.(payload);
+          this.toast?.show(`${payload.title}${payload.body ? ': ' + payload.body : ''}`);
+        });
+      } catch {
+        // Ignore if listener cannot be registered.
+      } finally {
+        this.listenerPromise = null;
+      }
+    })();
+    return this.listenerPromise;
+  }
+
+  private async isPermissionGranted(plugin: LocalNotificationsPlugin): Promise<boolean> {
+    try {
+      const perm = await withTimeout(
+        plugin.checkPermissions(),
+        PLUGIN_CALL_TIMEOUT_MS,
+        'بررسی مجوز اعلان زمان‌بر شد',
+      );
+      if (perm.display === 'granted') return true;
+    } catch {
+      // Fallback to areEnabled below.
+    }
+    if (typeof plugin.areEnabled === 'function') {
+      try {
+        const res = await withTimeout(
+          plugin.areEnabled(),
+          PLUGIN_CALL_TIMEOUT_MS,
+          'بررسی وضعیت اعلان زمان‌بر شد',
+        );
+        return Boolean(res?.value);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private async ensurePermission(plugin: LocalNotificationsPlugin): Promise<boolean> {
+    const check = await withTimeout(
+      plugin.checkPermissions(),
+      PLUGIN_CALL_TIMEOUT_MS,
+      'بررسی مجوز اعلان پاسخ نداد',
+    );
+    if (check.display === 'granted') {
+      this.permissionStatus.set('granted');
+      return true;
+    }
+
+    const req = await withTimeout(
+      plugin.requestPermissions(),
+      PERMISSION_PROMPT_TIMEOUT_MS,
+      'پاسخ مجوز اعلان دریافت نشد',
+    );
+    if (req.display === 'granted') {
+      this.permissionStatus.set('granted');
+      return true;
+    }
+
+    const enabledFallback = await this.isPermissionGranted(plugin);
+    this.permissionStatus.set(enabledFallback ? 'granted' : 'denied');
+    return enabledFallback;
+  }
+
   private async ensureChannel(plugin: LocalNotificationsPlugin): Promise<void> {
-    await plugin
-      .createChannel({
+    await withTimeout(
+      plugin.createChannel({
         id: NOTIFICATION_CHANNEL_ID,
         name: NOTIFICATION_CHANNEL_NAME,
         description: 'یادآور زمان سرویس‌های دوره‌ای و پایان گارانتی وسایل',
         importance: 4,
-      })
-      .catch(() => {});
+        visibility: 1,
+        vibration: true,
+        lights: true,
+      }),
+      PLUGIN_CALL_TIMEOUT_MS,
+      'ساخت کانال اعلان ناموفق بود',
+    );
   }
 
   private async savePrefs(next: NotificationPrefs): Promise<void> {

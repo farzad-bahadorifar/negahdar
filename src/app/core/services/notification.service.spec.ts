@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { LocalNotificationsPlugin } from '@capacitor/local-notifications';
+import { Toast } from '../../ui';
 import { db } from '../db/negahdar.db';
 import { Asset, MaintenanceRule, ServiceLog } from '../models/schema.models';
 import { AssetStoreService, stamp } from './asset-store.service';
@@ -7,6 +8,7 @@ import {
   NOTIFICATION_CHANNEL_ID,
   NOTIFICATION_ENV,
   NotificationService,
+  TEST_DELAYED_NOTIFICATION_ID,
   TEST_NOTIFICATION_ID,
   buildNotificationPlan,
 } from './notification.service';
@@ -68,6 +70,7 @@ describe('buildNotificationPlan', () => {
     expect(plan).toHaveLength(4);
     expect(plan.every((n) => n.channelId === NOTIFICATION_CHANNEL_ID)).toBe(true);
     expect(plan.every((n) => n.isExactNotification === false)).toBe(true);
+    expect(plan.every((n) => n.schedule?.allowWhileIdle === true)).toBe(true);
 
     expect(
       plan.some((n) => n.title.includes('یادآور پایان گارانتی') && n.body.includes('ایران‌خودرو')),
@@ -95,27 +98,41 @@ describe('buildNotificationPlan', () => {
 });
 
 describe('NotificationService', () => {
+  let receivedListener: ((notif: { title?: string; body?: string }) => void) | null = null;
+  let toastSpy: { show: ReturnType<typeof vi.fn> };
   let mockPlugin: {
     checkPermissions: ReturnType<typeof vi.fn>;
     requestPermissions: ReturnType<typeof vi.fn>;
+    areEnabled: ReturnType<typeof vi.fn>;
     createChannel: ReturnType<typeof vi.fn>;
     getPending: ReturnType<typeof vi.fn>;
     cancel: ReturnType<typeof vi.fn>;
     schedule: ReturnType<typeof vi.fn>;
+    addListener: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
     await Promise.all(db.tables.map((t) => t.clear()));
+    receivedListener = null;
+    toastSpy = { show: vi.fn() };
     mockPlugin = {
       checkPermissions: vi.fn(async () => ({ display: 'granted' })),
       requestPermissions: vi.fn(async () => ({ display: 'granted' })),
+      areEnabled: vi.fn(async () => ({ value: true })),
       createChannel: vi.fn(async () => {}),
       getPending: vi.fn(async () => ({ notifications: [{ id: 123 }] })),
       cancel: vi.fn(async () => {}),
       schedule: vi.fn(async () => ({ notifications: [] })),
+      addListener: vi.fn(
+        async (_event: string, cb: (notif: { title?: string; body?: string }) => void) => {
+          receivedListener = cb;
+          return { remove: vi.fn(async () => {}) };
+        },
+      ),
     };
     TestBed.configureTestingModule({
       providers: [
+        { provide: Toast, useValue: toastSpy },
         {
           provide: NOTIFICATION_ENV,
           useValue: {
@@ -133,7 +150,7 @@ describe('NotificationService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('enables notifications, reschedules on asset save, and sends 3-second test notification', async () => {
+  it('enables notifications, creates high-importance channel first, and dispatches instant test without schedule', async () => {
     const store = TestBed.inject(AssetStoreService);
     await store.ready;
     await store.saveAsset(
@@ -152,19 +169,112 @@ describe('NotificationService', () => {
     const svc = TestBed.inject(NotificationService);
     await svc.loadPrefs();
     const enabled = await svc.setEnabled(true);
-    expect(enabled).toBe(true);
-    expect(mockPlugin.createChannel).toHaveBeenCalled();
+    expect(enabled).toEqual({ ok: true });
+    expect(mockPlugin.createChannel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: NOTIFICATION_CHANNEL_ID,
+        importance: 4,
+      }),
+    );
     expect(mockPlugin.cancel).toHaveBeenCalledWith({ notifications: [{ id: 123 }] });
     expect(mockPlugin.schedule).toHaveBeenCalled();
     expect(svc.scheduledCount()).toBe(1);
 
-    const testSent = await svc.sendTestNotification();
-    expect(testSent).toBe(true);
-    const lastCall = mockPlugin.schedule.mock.calls.at(-1)?.[0];
-    expect(lastCall.notifications[0]).toMatchObject({
+    mockPlugin.createChannel.mockClear();
+    mockPlugin.schedule.mockClear();
+
+    const testResult = await svc.sendTestNotification();
+    expect(testResult).toEqual({ ok: true });
+    expect(svc.busy()).toBe(false);
+    expect(mockPlugin.createChannel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: NOTIFICATION_CHANNEL_ID,
+        importance: 4,
+        visibility: 1,
+      }),
+    );
+    const createOrder = mockPlugin.createChannel.mock.invocationCallOrder[0];
+    const scheduleOrder = mockPlugin.schedule.mock.invocationCallOrder[0];
+    expect(createOrder).toBeLessThan(scheduleOrder);
+
+    const sentNotif = mockPlugin.schedule.mock.calls[0][0].notifications[0];
+    expect(sentNotif).toMatchObject({
       id: TEST_NOTIFICATION_ID,
+      channelId: NOTIFICATION_CHANNEL_ID,
       foreground: true,
       isExactNotification: false,
     });
+    expect(sentNotif.schedule).toBeUndefined();
+  });
+
+  it('returns clear failure reason when permission is denied without calling schedule', async () => {
+    mockPlugin.checkPermissions.mockResolvedValue({ display: 'denied' });
+    mockPlugin.requestPermissions.mockResolvedValue({ display: 'denied' });
+    mockPlugin.areEnabled.mockResolvedValue({ value: false });
+
+    const svc = TestBed.inject(NotificationService);
+    await svc.loadPrefs();
+
+    const res = await svc.sendTestNotification();
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain('مسدود');
+    expect(mockPlugin.schedule).not.toHaveBeenCalled();
+    expect(svc.permissionDenied()).toBe(true);
+    expect(svc.lastError()).toContain('مسدود');
+    expect(svc.busy()).toBe(false);
+  });
+
+  it('schedules 10-second delayed background test with allowWhileIdle and inexact alarm', async () => {
+    const svc = TestBed.inject(NotificationService);
+    await svc.loadPrefs();
+
+    const res = await svc.sendDelayedBackgroundTest();
+    expect(res).toEqual({ ok: true });
+    expect(svc.busy()).toBe(false);
+
+    const sentNotif = mockPlugin.schedule.mock.calls.at(-1)?.[0].notifications[0];
+    expect(sentNotif).toMatchObject({
+      id: TEST_DELAYED_NOTIFICATION_ID,
+      channelId: NOTIFICATION_CHANNEL_ID,
+      foreground: true,
+      isExactNotification: false,
+    });
+    expect(sentNotif.schedule?.allowWhileIdle).toBe(true);
+    expect(sentNotif.schedule?.at).toEqual(new Date(2026, 2, 10, 8, 0, 10));
+  });
+
+  it('captures schedule rejection in lastError rather than swallowing silently', async () => {
+    mockPlugin.schedule.mockRejectedValue(new Error('Alarm limit exceeded'));
+
+    const svc = TestBed.inject(NotificationService);
+    await svc.loadPrefs();
+
+    const res = await svc.sendTestNotification();
+    expect(res).toEqual({ ok: false, reason: 'Alarm limit exceeded' });
+    expect(svc.lastError()).toBe('Alarm limit exceeded');
+    expect(svc.busy()).toBe(false);
+  });
+
+  it('triggers foreground notification callback and toast on localNotificationReceived', async () => {
+    const svc = TestBed.inject(NotificationService);
+    await svc.loadPrefs();
+
+    const received: Array<{ title: string; body: string }> = [];
+    svc.onForegroundNotification((n) => received.push(n));
+
+    await svc.sendTestNotification();
+    expect(receivedListener).toBeTypeOf('function');
+
+    receivedListener?.({
+      title: 'اعلان آزمایشی نگهدار',
+      body: 'تست دریافت شد',
+    });
+
+    expect(received).toEqual([{ title: 'اعلان آزمایشی نگهدار', body: 'تست دریافت شد' }]);
+    expect(svc.lastReceived()).toEqual({
+      title: 'اعلان آزمایشی نگهدار',
+      body: 'تست دریافت شد',
+    });
+    expect(toastSpy.show).toHaveBeenCalledWith('اعلان آزمایشی نگهدار: تست دریافت شد');
   });
 });

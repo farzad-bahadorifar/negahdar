@@ -47,7 +47,8 @@ import { Icon, Sheet, Toast } from './ui';
         </label>
         @if (notif.permissionDenied()) {
           <small class="danger">
-            مجوز ارسال اعلان داده نشد. از تنظیمات اندروید اعلان‌های Negahdar را فعال کنید.
+            مجوز ارسال اعلان داده نشد. از تنظیمات اندروید اعلان‌های
+            <span dir="ltr">Negahdar</span> را فعال کنید.
           </small>
         }
         <button type="button" class="row divided settings-btn-row" (click)="hourSheet.set(true)">
@@ -69,8 +70,31 @@ import { Icon, Sheet, Toast } from './ui';
           [disabled]="notif.busy()"
           (click)="sendTestNotification()"
         >
-          <i icon="Bell"></i>ارسال اعلان آزمایشی
+          <i icon="Bell"></i>ارسال اعلان فوری (تست نمایش)
         </button>
+        <button
+          type="button"
+          class="soft full"
+          [disabled]="notif.busy()"
+          (click)="sendDelayedTest()"
+        >
+          <i icon="Clock"></i>تست یادآور پس‌زمینه (۱۰ ثانیه دیگر)
+        </button>
+        <small class="helper-caption">
+          دکمه را بزنید و از برنامه خارج شوید؛ اگر تا ۱ دقیقه نیامد، محدودیت باتری گوشی را برای
+          <span dir="ltr">Negahdar</span> غیرفعال کنید.
+        </small>
+        <small class="helper-caption">
+          مجوز: <b>{{ permissionLabel() }}</b> • تعداد یادآور زمان‌بندی‌شده:
+          <b>{{ fa(notif.scheduledCount()) }}</b>
+        </small>
+        @if (notif.lastError()) {
+          <small class="danger helper-caption">{{ notif.lastError() }}</small>
+        }
+        <small class="helper-caption">
+          در گوشی‌های شیائومی و اندروید ۱۳+، برای نمایش روی صفحه، گزینه اعلان‌های شناور و عدم
+          محدودیت باتری را در تنظیمات گوشی فعال کنید.
+        </small>
       } @else {
         <p>اعلان‌های زمان‌بندی‌شده آفلاین در نسخه اندروید فعال هستند.</p>
       }
@@ -266,23 +290,45 @@ export class SettingsPage {
       : fa(Math.round(bytes / 10485.76) / 100) + ' مگابایت';
   });
 
+  constructor() {
+    void this.notif.refreshDiagnostics();
+  }
+
+  permissionLabel(): string {
+    const status = this.notif.permissionStatus();
+    if (status === 'granted') return 'فعال';
+    if (status === 'denied') return 'غیرفعال';
+    return 'نیاز به تایید';
+  }
+
   hourLabel(hour: number): string {
     return this.hourOptions.find((o) => o.hour === hour)?.label ?? `${fa(hour)}:۰۰`;
   }
 
   async toggleNotifications(enabled: boolean) {
-    const ok = await this.notif.setEnabled(enabled);
-    if (enabled && ok) {
+    const res = await this.notif.setEnabled(enabled);
+    if (enabled && res.ok) {
       this.toast.show('یادآورهای آفلاین فعال شدند');
-    } else if (!enabled) {
+    } else if (!enabled && res.ok) {
       this.toast.show('اعلان‌ها غیرفعال شدند');
+    } else if (!res.ok) {
+      this.toast.show(res.reason || 'تغییر وضعیت اعلان‌ها انجام نشد');
     }
   }
 
   async sendTestNotification() {
-    const ok = await this.notif.sendTestNotification();
+    const res = await this.notif.sendTestNotification();
     this.toast.show(
-      ok ? 'اعلان آزمایشی تا ۳ ثانیهٔ دیگر نمایش داده می‌شود' : 'امکان ارسال اعلان آزمایشی نیست',
+      res.ok ? 'اعلان آزمایشی فوری ارسال شد' : res.reason || 'امکان ارسال اعلان آزمایشی نیست',
+    );
+  }
+
+  async sendDelayedTest() {
+    const res = await this.notif.sendDelayedBackgroundTest();
+    this.toast.show(
+      res.ok
+        ? 'تست پس‌زمینه برای ۱۰ ثانیهٔ دیگر زمان‌بندی شد؛ از برنامه خارج شوید'
+        : res.reason || 'زمان‌بندی تست پس‌زمینه انجام نشد',
     );
   }
 
