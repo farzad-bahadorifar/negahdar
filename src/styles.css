@@ -1316,3 +1316,113 @@ timeline-page .summary .row {
 .sheet-body .sheet-toast {
   z-index: 10;
 }
+
+.calendar-row,
+.year-step,
+.segments {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+.calendar-row {
+  flex-wrap: wrap;
+}
+.calendar-row .outline {
+  flex: 1;
+  white-space: nowrap;
+}
+.calendar-row button {
+  padding-inline: 9px;
+}
+.year-step {
+  justify-content: space-between;
+  font-size: 1.3rem;
+}
+.year-step button {
+  background: var(--soft);
+  color: var(--primary);
+  font-size: 1.6rem;
+}
+.calendar,
+.segments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-block: 8px;
+}
+.calendar.years {
+  grid-template-columns: repeat(5, 1fr);
+}
+.calendar.days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calendar button,
+.segments button {
+  min-width: 0;
+  background: var(--bg);
+  font-size: 0.84rem;
+  padding: 2px;
+}
+.calendar .picked,
+.segments .picked {
+  color: white;
+  background: #0f766e;
+}
+.primary.delete-action {
+  background: #b32639;
+}
+button.toggle-row {
+  width: 100%;
+  justify-content: space-between;
+  text-align: start;
+}
+.switch-track {
+  width: 48px;
+  height: 28px;
+  background: #64748b;
+  border-radius: 20px;
+  padding: 4px;
+  transition: background 0.18s;
+}
+.switch-track:before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.18s;
+}
+[aria-checked='true'] .switch-track {
+  background: #0f766e;
+}
+[aria-checked='true'] .switch-track:before {
+  transform: translateX(-20px);
+}
+.toggle-row:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+.attach-fast {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  border: 1px dashed var(--primary);
+}
+quick-log textarea {
+  resize: none;
+}
+quick-log .chips {
+  margin: 6px 0;
+}
+quick-log label {
+  margin-block: 5px;
+}
+quick-log .sheet-body > .link {
+  font-size: 0.83rem;
+}
+jalali-date-field [sheet-footer] {
+  justify-content: space-between;
+}

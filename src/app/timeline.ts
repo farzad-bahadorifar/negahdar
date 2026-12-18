@@ -1,3 +1,4 @@
+import { ConfirmService } from './ui';
 import { matchesLog } from './core/services/global-search';
 import { effect, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -98,8 +99,7 @@ import { Icon, Sheet, Toast } from './ui';
             {{ l.brand }}
             @if (l.partCode) {
               <button class="soft" (click)="toast.copy(l.partCode, 'کد قطعه کپی شد')">
-                <code dir="ltr">{{ l.partCode }}</code
-                ><i icon="Copy"></i>
+                <code dir="ltr">{{ l.partCode }}</code><i icon="Copy"></i>
               </button>
             }
           </div>
@@ -163,6 +163,7 @@ import { Icon, Sheet, Toast } from './ui';
   `,
 })
 export class Timeline {
+  confirmation = inject(ConfirmService);
   s = inject(AssetStoreService);
   j = inject(JalaliService);
   toast = inject(Toast);
@@ -239,7 +240,7 @@ export class Timeline {
   }
 
   async remove(l: ServiceLog) {
-    if (confirm('سرویس و عکس‌های آن حذف شوند؟'))
+    if (await this.confirmation.ask('سرویس و عکس‌های آن حذف شوند؟'))
       try {
         await this.s.deleteLog(l.id);
         if (!this.years().includes(+this.year())) this.year.set('');

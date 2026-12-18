@@ -1,119 +1,102 @@
 import { Component, Input, forwardRef, inject, signal } from '@angular/core';
-import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { JalaliService } from './core/services/jalali.service';
-import { fa } from './core/services/numbers';
-
+import { fa, toPersianDigits } from './core/services/numbers';
+import { Sheet, Icon } from './ui';
 @Component({
   selector: 'jalali-date-field',
-  imports: [FormsModule],
+  imports: [Sheet, Icon],
   providers: [
-    {
-      provide: NG_VALUE_ACCESSOR,
-      useExisting: forwardRef(() => JalaliDateField),
-      multi: true,
-    },
+    { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => JalaliDateField), multi: true },
   ],
-  template: `
-    <div class="jalali-field">
-      <div class="row">
-        <span class="field-label">{{ label }}</span>
-        @if (hasValue()) {
-          <button type="button" class="link compact-btn" (click)="clear()">پاک کردن</button>
-        } @else {
-          <button type="button" class="soft compact-btn" (click)="setToday()">تنظیم تاریخ</button>
-        }
-      </div>
-      @if (hasValue()) {
-        <div class="date">
-          <select aria-label="روز" [(ngModel)]="jd" (ngModelChange)="emitDate()">
-            @for (d of days(); track d) {
-              <option [ngValue]="d">{{ fa(d) }}</option>
-            }
-          </select>
-          <select aria-label="ماه" [(ngModel)]="jm" (ngModelChange)="onMonthOrYearChange()">
-            @for (m of j.months; track m) {
-              <option [ngValue]="$index + 1">{{ m }}</option>
-            }
-          </select>
-          <select aria-label="سال" [(ngModel)]="jy" (ngModelChange)="onMonthOrYearChange()">
-            @for (y of years; track y) {
-              <option [ngValue]="y">{{ fa(y).replace('٬', '') }}</option>
-            }
-          </select>
-        </div>
-      } @else {
-        <small>تنظیم نشده</small>
+  template: ` <div class="row calendar-row">
+      <button class="outline" (click)="open()">
+        <i icon="CalendarDays"></i>{{ label }} {{ value() ? j.format(value()!) : 'انتخاب تاریخ' }}
+      </button>
+      @if (quick) {
+        <button class="soft" (click)="commit(j.today())">امروز</button
+        ><button class="soft" (click)="commit(j.today(-1))">دیروز</button>
       }
     </div>
-  `,
+    @if (show()) {
+      <sheet [title]="label" (close)="show.set(false)">
+        <div class="year-step">
+          <button aria-label="سال قبل" [disabled]="jy <= 1" (click)="year(jy - 1)">‹</button
+          ><b>{{ digits('' + jy) }}</b
+          ><button aria-label="سال بعد" [disabled]="jy >= 3177" (click)="year(jy + 1)">›</button>
+        </div>
+        <div class="calendar years">
+          @for (y of years; track y) {
+            <button [class.picked]="jy === y" (click)="year(y)">{{ digits('' + y) }}</button>
+          }
+        </div>
+        <div class="calendar months">
+          @for (m of j.months; track m) {
+            <button [class.picked]="jm === $index + 1" (click)="month($index + 1)">{{ m }}</button>
+          }
+        </div>
+        <div class="calendar days">
+          @for (d of days(); track d) {
+            <button [class.picked]="jd === d" (click)="jd = d">{{ fa(d) }}</button>
+          }
+        </div>
+        <div sheet-footer class="line">
+          @if (!quick) {
+            <button class="danger" (click)="commit(undefined)">پاک کردن تاریخ</button>
+          }
+          <button class="primary" (click)="accept()">تأیید تاریخ</button>
+        </div>
+      </sheet>
+    }`,
 })
 export class JalaliDateField implements ControlValueAccessor {
-  @Input() label = '';
+  @Input() label = 'تاریخ';
+  @Input() quick = false;
   j = inject(JalaliService);
+  digits = toPersianDigits;
   fa = fa;
-
-  hasValue = signal(false);
-  jd = 1;
-  jm = 1;
+  value = signal<string | undefined>(undefined);
+  show = signal(false);
   jy = this.j.fromISO(this.j.today()).jy;
-  years = Array.from({ length: 35 }, (_, i) => this.jy + 10 - i);
-
-  private onChange: (val: string | undefined) => void = () => {};
-  private onTouched: () => void = () => {};
-
-  writeValue(val: string | undefined | null): void {
-    if (!val) {
-      this.hasValue.set(false);
-      return;
-    }
-    try {
-      const parsed = this.j.fromISO(val);
-      this.jy = parsed.jy;
-      this.jm = parsed.jm;
-      this.jd = parsed.jd;
-      if (!this.years.includes(this.jy)) {
-        this.years = [...this.years, this.jy].sort((a, b) => b - a);
-      }
-      this.hasValue.set(true);
-    } catch {
-      this.hasValue.set(false);
-    }
+  jm = 1;
+  jd = 1;
+  years = Array.from({ length: 5 }, (_, i) => this.jy + i - 2);
+  private change: (s?: string) => void = () => {};
+  private touch = () => {};
+  registerOnChange(fn: (s?: string) => void) {
+    this.change = fn;
   }
-
-  registerOnChange(fn: (val: string | undefined) => void): void {
-    this.onChange = fn;
+  registerOnTouched(fn: () => void) {
+    this.touch = fn;
   }
-
-  registerOnTouched(fn: () => void): void {
-    this.onTouched = fn;
+  writeValue(s?: string) {
+    this.value.set(s);
   }
-
-  days(): number[] {
+  open() {
+    const d = this.j.fromISO(this.value() || this.j.today());
+    this.jy = d.jy;
+    this.jm = d.jm;
+    this.jd = d.jd;
+    this.show.set(true);
+  }
+  days() {
     return Array.from({ length: this.j.days(this.jy, this.jm) }, (_, i) => i + 1);
   }
-
-  setToday(): void {
-    const today = this.j.fromISO(this.j.today());
-    this.jy = today.jy;
-    this.jm = today.jm;
-    this.jd = today.jd;
-    this.hasValue.set(true);
-    this.emitDate();
+  year(y: number) {
+    this.jy = y;
+    this.month(this.jm);
   }
-
-  clear(): void {
-    this.hasValue.set(false);
-    this.onChange(undefined);
-    this.onTouched();
-  }
-
-  onMonthOrYearChange(): void {
+  month(m: number) {
+    this.jm = m;
     this.jd = Math.min(this.jd, this.days().length);
-    this.emitDate();
   }
-
-  emitDate(): void {
-    this.onChange(this.j.toISO(this.jy, this.jm, this.jd));
-    this.onTouched();
+  accept() {
+    this.commit(this.j.toISO(this.jy, this.jm, this.jd));
+  }
+  commit(s?: string) {
+    this.value.set(s);
+    this.change(s);
+    this.touch();
+    this.show.set(false);
   }
 }

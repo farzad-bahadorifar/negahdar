@@ -77,7 +77,7 @@ import { Icon, Sheet, Toast } from './ui';
             [(ngModel)]="title"
             [placeholder]="
               mode() === 'bug'
-                ? 'مثلاً خطا هنگام بازکردن فایل بکاپ'
+                ? 'مثلاً خطا هنگام بازکردن فایل پشتیبان'
                 : 'مثلاً پیشنهاد فیلتر هزینه بر اساس نوع سرویس'
             "
           />
@@ -102,17 +102,17 @@ import { Icon, Sheet, Toast } from './ui';
       </p>
 
       <div sheet-footer>
-        <button type="button" class="primary full" (click)="openGitHub()">
-          <i icon="ExternalLink"></i>ثبت در گیتهاب (GitHub Issue)
-        </button>
         <div class="grid2 feedback-actions">
-          <button type="button" class="outline" (click)="copyFormatted()">
+          <button type="button" class="primary" (click)="copyFormatted()">
             <i icon="Copy"></i>کپی متن آماده
           </button>
-          <button type="button" class="soft" (click)="shareFormatted()">
+          <button type="button" class="primary" (click)="shareFormatted()">
             <i icon="Share2"></i>اشتراک‌گذاری
           </button>
         </div>
+        <button class="link full" (click)="openGitHub()">
+          <i icon="ExternalLink"></i>ثبت در گیتهاب
+        </button>
       </div>
     </sheet>
   `,

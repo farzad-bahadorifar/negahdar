@@ -77,8 +77,9 @@ export function formatReadableCurrency(amount?: number): string {
 }
 
 export function formatIntervalDays(days: number): string {
-  if (days === 365) return '۱ سال';
-  if (days % 360 === 0) return `${fa(days / 360)} سال`;
+  if (days % 365 === 0) return fa(days / 365) + ' سال';
+
+  if (days % 360 === 0) return fa(days / 360) + ' سال';
   if (days % 30 === 0) return `${fa(days / 30)} ماه`;
   return `${fa(days)} روز`;
 }

@@ -1,3 +1,5 @@
+import { decompose, periods } from './core/services/log-entry';
+import { ConfirmService } from './ui';
 import { viewChild } from '@angular/core';
 import { globalSearch, totalCost, upcomingWarranty } from './core/services/global-search';
 import { ReceiptPhoto } from './receipt';
@@ -47,6 +49,7 @@ import { QuickLog } from './quick-log';
   templateUrl: './workspace.html',
 })
 export class Workspace {
+  confirmation = inject(ConfirmService);
   s = inject(AssetStoreService);
   j = inject(JalaliService);
   notif = inject(NotificationService);
@@ -77,7 +80,11 @@ export class Workspace {
   appliancePreset: AppliancePresetId = 'water-filter';
   draft!: Asset;
   rule!: MaintenanceRule;
-  months?: number;
+  periods = periods;
+  intervalDraft = decompose();
+  presets = [30, 90, 180, 365, 1095];
+  durationLabel = formatIntervalDays;
+  usageUnits = ['none', 'km', 'hours'] as const;
   edited?: ServiceLog;
   selected?: MaintenanceRule;
   groups = [
@@ -304,7 +311,7 @@ export class Workspace {
     }
   }
 
-  saveAsset() {
+  async saveAsset() {
     const create = this.modal() === 'new';
     const a: Asset = {
       ...this.draft,
@@ -325,7 +332,11 @@ export class Workspace {
       !create &&
       a.currentUsage != null &&
       a.currentUsage < (this.a().currentUsage ?? 0) &&
-      !confirm('کارکرد از مقدار قبلی کمتر است. اصلاح شود؟')
+      !(await this.confirmation.ask(
+        'کارکرد از مقدار قبلی کمتر است. اصلاح شود؟',
+        'اصلاح کارکرد',
+        false,
+      ))
     )
       return;
     void this.run(async () => {
@@ -339,12 +350,12 @@ export class Workspace {
     }, 'ذخیره شد');
   }
 
-  removeAsset() {
+  async removeAsset() {
     if (
-      confirm(
+      await this.confirmation.ask(
         '«' +
           this.a().name +
-          '» با همهٔ سرویس‌ها، قوانین و عکس‌ها حذف شود؟ این کار برگشت‌پذیر نیست.',
+          '» با همهٔ سرویس‌ها، یادآورها و عکس‌ها حذف شود؟ این کار برگشت‌پذیر نیست.',
       )
     )
       void this.run(async () => {
@@ -354,43 +365,38 @@ export class Workspace {
   }
 
   editRule(r?: MaintenanceRule) {
-    this.months = undefined;
+    this.intervalDraft = decompose(r?.intervalDays);
     this.rule = r
       ? { ...r }
       : { ...stamp(), assetId: this.a().id, title: '', warningThresholdPercent: 85 };
     this.open('rule');
   }
 
+  preset(days: number) {
+    this.intervalDraft = decompose(days);
+  }
   saveRule() {
     const r = this.rule;
-    const m = this.num(this.months) ?? 0;
-    const d = this.num(r.intervalDays) ?? 0;
-    const t = this.num(r.warningThresholdPercent) ?? 85;
+    const d = (this.intervalDraft.count ?? 0) * this.intervalDraft.factor;
     const u = this.a().usageUnit === 'none' ? undefined : this.num(r.intervalUsage);
-    if (
-      !r.title.trim() ||
-      !Number.isInteger(m) ||
-      !Number.isInteger(d) ||
-      !(t >= 0 && t <= 100) ||
-      (u != null && !(u > 0))
-    )
-      return this.toast.show('عنوان و فاصله‌های زمانی و کارکرد را بررسی کنید', 'error');
+    if (!r.title.trim() || (!d && !u) || !Number.isInteger(d) || (u != null && !(u > 0)))
+      return this.toast.show('نام یادآور و فاصلهٔ زمانی یا کارکرد را وارد کنید', 'error');
     void this.run(
       () =>
         this.s.saveRule({
           ...r,
           title: r.title.trim(),
-          intervalDays: d + m * 30 || undefined,
+          intervalDays: d || undefined,
           intervalUsage: u,
-          warningThresholdPercent: t,
+          warningThresholdPercent: r.warningThresholdPercent ?? 85,
         }),
-      'قانون ذخیره شد',
+      'یادآور ذخیره شد',
     );
   }
 
-  deleteRule(r: MaintenanceRule) {
-    if (confirm('قانون «' + r.title + '» حذف شود؟ سوابق سرویس باقی می‌مانند.'))
-      void this.run(() => this.s.deleteRule(r.id), 'قانون حذف شد');
+  async deleteRule(r: MaintenanceRule) {
+    if (await this.confirmation.ask('یادآور «' + r.title + '» حذف شود؟ سوابق سرویس باقی می‌مانند.'))
+      void this.run(() => this.s.deleteRule(r.id), 'یادآور حذف شد');
   }
 
   interval(r: MaintenanceRule) {

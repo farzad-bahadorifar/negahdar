@@ -1,3 +1,5 @@
+import { JalaliDateField } from './jalali-date-field';
+import { costDraft, costFields, nextReminder } from './core/services/log-entry';
 import { Component, Input, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
@@ -10,7 +12,7 @@ import { Icon, Sheet, Toast } from './ui';
 
 @Component({
   selector: 'quick-log',
-  imports: [FormsModule, Sheet, Icon, NumberInput],
+  imports: [JalaliDateField, FormsModule, Sheet, Icon, NumberInput],
   templateUrl: './quick-log.html',
 })
 export class QuickLog {
@@ -24,8 +26,6 @@ export class QuickLog {
   fa = fa;
   unit = unit;
   num = parseNumber;
-  date = this.j.fromISO(this.j.today());
-  years = Array.from({ length: 121 }, (_, i) => this.date.jy + 5 - i);
   entry: ServiceLog = {
     ...stamp(),
     assetId: this.a.id,
@@ -37,37 +37,48 @@ export class QuickLog {
   photos = signal<Attachment[]>([]);
   busy = signal(false);
   rules = this.s.currentRules();
-  added: MaintenanceRule[] = [];
-  newTitle = '';
-  adding = false;
-  auto = true;
-  update = false;
-  savePart = false;
 
+  auto = true;
+  next = 0;
+  reminders = [
+    { days: 0, label: 'نمی‌خواد' },
+    { days: 90, label: '۳ ماه دیگر' },
+    { days: 180, label: '۶ ماه دیگر' },
+    { days: 365, label: '۱ سال دیگر' },
+  ];
+  cost = costDraft(this.entry);
+  examples = {
+    vehicle: ['مثلاً تعویض روغن', 'ایساکو', 'OF-12'],
+    motorcycle: ['مثلاً تعویض لنت', 'هوندا', 'BR-2'],
+    appliance: ['مثلاً خرید فیلتر آب', 'ال‌جی', 'RO-6'],
+    bicycle: ['مثلاً تعویض زنجیر', 'شیمانو', 'CN-HG'],
+    general: ['مثلاً خرید قطعه', 'نام سازنده', 'کد روی بسته'],
+  }[this.a.category];
+  get update() {
+    return (
+      this.a.usageUnit !== 'none' && (this.entry.usageAtService ?? -1) > (this.a.currentUsage ?? -1)
+    );
+  }
   ngOnInit() {
     if (this.existing) {
       this.entry = structuredClone(this.existing);
       this.auto = false;
-      this.date = this.j.fromISO(this.entry.date);
-      if (!this.years.includes(this.date.jy)) this.years.push(this.date.jy);
+      this.cost = costDraft(this.entry);
       this.photos.set(this.s.photos().filter((p) => p.logId === this.entry.id));
-    } else if (this.selected) {
-      this.toggle(this.selected.id);
+    } else {
+      if (this.a.usageUnit !== 'none') this.entry.usageAtService = this.a.currentUsage;
+      if (this.selected) this.toggle(this.selected.id);
     }
   }
-
-  get days() {
-    return Array.from({ length: this.j.days(this.date.jy, this.date.jm) }, (_, i) => i + 1);
+  toggleCost() {
+    if (this.cost.split) {
+      this.cost.total = costDraft(this.entry).total;
+    } else if (this.cost.total !== costDraft(this.entry).total) {
+      this.entry.partsCost = this.cost.total;
+      this.entry.laborCost = undefined;
+    }
+    this.cost.split = !this.cost.split;
   }
-
-  adjust() {
-    this.date.jd = Math.min(this.date.jd, this.days.length);
-  }
-
-  day(n: number) {
-    this.date = this.j.fromISO(this.j.today(n));
-  }
-
   titles() {
     return this.rules
       .filter((r) => this.entry.ruleIds.includes(r.id))
@@ -76,28 +87,10 @@ export class QuickLog {
   }
 
   toggle(id: string) {
+    this.next = 0;
     const ids = this.entry.ruleIds;
     this.entry.ruleIds = ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
     if (this.auto) this.entry.title = this.titles();
-  }
-
-  add() {
-    if (!this.newTitle.trim()) return;
-    const r = {
-      ...stamp(),
-      assetId: this.a.id,
-      title: this.newTitle.trim(),
-      warningThresholdPercent: 85,
-    };
-    this.added.push(r);
-    this.rules = [...this.rules, r];
-    this.toggle(r.id);
-    this.newTitle = '';
-    this.adding = false;
-  }
-
-  usage(value?: number) {
-    this.update = (value ?? -1) > (this.a.currentUsage ?? -1);
   }
 
   totalCost() {
@@ -131,37 +124,22 @@ export class QuickLog {
     const e = this.entry;
     const title = e.title.trim() || this.titles();
     if (!title) return this.toast.show('یک مورد انتخاب کنید یا عنوان بنویسید', 'error');
-    const partsCost = parseNumber(e.partsCost);
-    const laborCost = parseNumber(e.laborCost);
-    const usageAtService = this.a.usageUnit === 'none' ? undefined : parseNumber(e.usageAtService);
-    if ([partsCost, laborCost, usageAtService].some(Number.isNaN))
-      return this.toast.show('اعداد واردشده معتبر نیستند', 'error');
-    if (
-      this.update &&
-      usageAtService != null &&
-      usageAtService < (this.a.currentUsage ?? 0) &&
-      !confirm('کارکرد وسیله کمتر می‌شود. ادامه می‌دهید؟')
-    )
-      return;
+    const costs = costFields(this.cost.split, this.cost.total, e.partsCost, e.laborCost);
+    const added = nextReminder({ ...e, title }, this.next);
     this.busy.set(true);
     try {
-      const date = this.j.toISO(this.date.jy, this.date.jm, this.date.jd);
       await this.s.saveLog(
         {
           ...e,
-          date,
+          ...costs,
           title,
-          partsCost,
-          laborCost,
-          usageAtService,
+          ruleIds: [...e.ruleIds, ...added.map((r) => r.id)],
           providerPhone: latin(e.providerPhone ?? ''),
         },
         this.photos(),
         this.update,
-        this.savePart
-          ? { id: crypto.randomUUID(), name: title, brand: e.brand, partCode: e.partCode }
-          : undefined,
-        this.added,
+        undefined,
+        added,
       );
       this.close.emit();
       this.toast.show('سرویس ثبت شد');

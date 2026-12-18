@@ -1,3 +1,4 @@
+import { ConfirmSheet } from './ui';
 import { Component, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { Location } from '@angular/common';
@@ -6,8 +7,8 @@ import { ThemeService } from './core/services/theme.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
-  template: '<div class="status-shield" aria-hidden="true"></div><router-outlet />',
+  imports: [RouterOutlet, ConfirmSheet],
+  template: '<div class="status-shield" aria-hidden="true"></div><router-outlet /><confirm-sheet/>',
 })
 export class App {
   router = inject(Router);
@@ -18,7 +19,7 @@ export class App {
     if (Capacitor.getPlatform() === 'android') {
       void import('@capacitor/app').then(({ App }) =>
         App.addListener('backButton', ({ canGoBack }) => {
-          const dialog = document.querySelector('dialog[open]');
+          const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
           if (dialog) {
             dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
             return;

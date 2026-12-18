@@ -45,6 +45,7 @@ export const log = z.object({
   title: text.min(1),
   date: z.union([date, z.iso.date()]),
   usageAtService: amount,
+  totalCost: amount,
   partsCost: amount,
   laborCost: amount,
   brand: text.optional(),

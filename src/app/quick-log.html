@@ -1,107 +1,6 @@
-<sheet [title]="existing ? 'ویرایش سرویس' : 'ثبت سرویس / تعمیر'" (close)="close.emit()">
-  <h3>چی انجام شد؟</h3>
-  <div class="wrap">
-    @for (r of rules; track r.id) {
-      <button
-        type="button"
-        class="chip"
-        [class.chosen]="entry.ruleIds.includes(r.id)"
-        (click)="toggle(r.id)"
-      >
-        {{ r.title }}
-      </button>
-    }
-    <button type="button" class="link" (click)="adding = !adding">+ مورد جدید</button>
-  </div>
-  @if (adding) {
-    <div class="line">
-      <input placeholder="نام مورد جدید" [(ngModel)]="newTitle" (keydown.enter)="add()" /><button
-        type="button"
-        class="soft"
-        (click)="add()"
-      >
-        افزودن
-      </button>
-    </div>
-  }
-  <label
-    >عنوان کوتاه<input
-      [(ngModel)]="entry.title"
-      (ngModelChange)="auto = !$event"
-      placeholder="یا فقط عنوان سرویس را بنویسید"
-  /></label>
-  <div class="row">
-    <h3>تاریخ شمسی</h3>
-    <div class="line">
-      <button type="button" class="soft" (click)="day(0)">امروز</button>
-      <button type="button" class="soft" (click)="day(-1)">دیروز</button>
-    </div>
-  </div>
-  <div class="date">
-    <select aria-label="روز" [(ngModel)]="date.jd">
-      @for (d of days; track d) {
-        <option [ngValue]="d">{{ fa(d) }}</option>
-      }
-    </select>
-    <select aria-label="ماه" [(ngModel)]="date.jm" (ngModelChange)="adjust()">
-      @for (m of j.months; track m) {
-        <option [ngValue]="$index + 1">{{ m }}</option>
-      }
-    </select>
-    <select aria-label="سال" [(ngModel)]="date.jy" (ngModelChange)="adjust()">
-      @for (y of years; track y) {
-        <option [ngValue]="y">{{ fa(y).replace('٬', '') }}</option>
-      }
-    </select>
-  </div>
-  @if (a.usageUnit !== 'none') {
-    <label
-      >کارکرد هنگام سرویس
-      <number-input
-        [unitLabel]="unit[a.usageUnit]"
-        [allowDecimal]="true"
-        placeholder="مثلاً ۷۸٬۳۵۰"
-        [(ngModel)]="entry.usageAtService"
-        (ngModelChange)="usage($event)"
-      />
-    </label>
-    <label class="line"
-      ><input type="checkbox" [(ngModel)]="update" />کارکرد اصلی وسیله هم به این عدد به‌روزرسانی
-      شود</label
-    >
-  }
-  <h3>هزینه‌ها <small>اختیاری، به تومان</small></h3>
-  <div class="cost-grid">
-    <label
-      >هزینه قطعات
-      <number-input
-        unitLabel="تومان"
-        [currencyHint]="true"
-        placeholder="۰"
-        [(ngModel)]="entry.partsCost"
-      />
-    </label>
-    <label
-      >اجرت و کار
-      <number-input
-        unitLabel="تومان"
-        [currencyHint]="true"
-        placeholder="۰"
-        [(ngModel)]="entry.laborCost"
-      />
-    </label>
-  </div>
-  <div class="total-bar">
-    <div class="row">
-      <span>جمع کل</span>
-      <strong>{{ fa(totalCost()) }} تومان</strong>
-    </div>
-    @if (totalCostHint()) {
-      <small>{{ totalCostHint() }}</small>
-    }
-  </div>
-  <label class="outline full"
-    ><i icon="ImagePlus"></i>عکس فاکتور / قطعه<input
+<sheet [title]="existing ? 'ویرایش سابقه' : 'ثبت جدید'" (close)="close.emit()">
+  <label class="soft full attach-fast"
+    ><i icon="ImagePlus"></i>عکس فاکتور یا قطعه (اختیاری)<input
       hidden
       type="file"
       accept="image/*"
@@ -111,7 +10,7 @@
   /></label>
   <div class="wrap">
     @for (p of photos(); track p.id) {
-      <button type="button" class="photo-chip" (click)="remove(p)" aria-label="حذف عکس">
+      <button class="photo-chip" (click)="remove(p)" aria-label="حذف عکس">
         <img
           class="thumb"
           [src]="'data:' + p.mimeType + ';base64,' + p.dataBase64"
@@ -120,33 +19,80 @@
       </button>
     }
   </div>
+  <label
+    >چه خریدی یا چه کاری انجام شد؟<input
+      [(ngModel)]="entry.title"
+      (ngModelChange)="auto = !$event"
+      [placeholder]="examples[0]"
+  /></label>
+  @if (rules.length) {
+    <div class="chips">
+      @for (r of rules; track r.id) {
+        <button class="chip" [class.chosen]="entry.ruleIds.includes(r.id)" (click)="toggle(r.id)">
+          {{ r.title }}
+        </button>
+      }
+    </div>
+  }
+  <jalali-date-field [quick]="true" [(ngModel)]="entry.date" />
+  @if (!cost.split) {
+    <label
+      >مبلغ کل (تومان)<number-input
+        [currencyHint]="true"
+        placeholder="۰"
+        unitLabel="تومان"
+        [(ngModel)]="cost.total"
+    /></label>
+  } @else {
+    <div class="cost-grid">
+      <label>هزینه قطعات<number-input unitLabel="تومان" [(ngModel)]="entry.partsCost" /></label
+      ><label>اجرت و کار<number-input unitLabel="تومان" [(ngModel)]="entry.laborCost" /></label>
+    </div>
+    <b>جمع کل {{ fa(totalCost()) }} تومان</b> <small>{{ totalCostHint() }}</small>
+  }
+  <button class="link" (click)="toggleCost()">
+    {{ cost.split ? 'ثبت فقط مبلغ کل' : 'تفکیک هزینه قطعه و اجرت' }}
+  </button>
+  @if (a.usageUnit !== 'none') {
+    <label
+      >کارکرد<number-input
+        [unitLabel]="unit[a.usageUnit]"
+        [allowDecimal]="true"
+        [(ngModel)]="entry.usageAtService"
+    /></label>
+    @if (update) {
+      <small>کارکرد فعلی وسیله هم به‌روزرسانی می‌شود</small>
+    }
+  }
   <details>
-    <summary>جزئیات بیشتر (اختیاری)</summary>
+    <summary>جزئیات بیشتر (برند، کد، تعمیرکار و یادآور بعدی)</summary>
     <div class="grid2">
-      <label>برند<input [(ngModel)]="entry.brand" placeholder="نام برند یا سازنده" /></label>
-      <label
+      <label>برند<input [(ngModel)]="entry.brand" [placeholder]="examples[1]" /></label
+      ><label
         >کد قطعه<input
           class="mono-ltr"
           dir="ltr"
           [(ngModel)]="entry.partCode"
-          placeholder="مثلاً 620304900"
+          [placeholder]="examples[2]"
       /></label>
     </div>
-    <label class="line"
-      ><input type="checkbox" [(ngModel)]="savePart" />ذخیرهٔ جداگانه در قطعات دستی؟</label
-    >
-    <label>نام تعمیرکار یا مرکز<input [(ngModel)]="entry.providerName" /></label
-    ><label
-      >تلفن<input
-        type="tel"
-        dir="ltr"
-        class="text-start"
-        [(ngModel)]="entry.providerPhone" /></label
-    ><label>یادداشت<textarea [(ngModel)]="entry.notes"></textarea></label>
+    <label>نام تعمیرکار / فروشگاه<input [(ngModel)]="entry.providerName" /></label
+    ><label>شماره تماس<input type="tel" dir="ltr" [(ngModel)]="entry.providerPhone" /></label
+    ><label>یادداشت کوتاه<textarea [(ngModel)]="entry.notes"></textarea></label>
+    @if (!entry.ruleIds.length) {
+      <h3>دفعه بعد کی یادآوری شود؟</h3>
+      <div class="wrap">
+        @for (t of reminders; track t.days) {
+          <button class="chip" [class.chosen]="next === t.days" (click)="next = t.days">
+            {{ t.label }}
+          </button>
+        }
+      </div>
+    }
   </details>
   <div sheet-footer>
-    <button type="button" class="primary full" [disabled]="busy()" (click)="save()">
-      {{ busy() ? 'در حال پردازش…' : 'ذخیره سرویس' }}
+    <button class="primary full" [disabled]="busy()" (click)="save()">
+      {{ busy() ? 'در حال پردازش…' : 'ذخیره' }}
     </button>
   </div>
 </sheet>

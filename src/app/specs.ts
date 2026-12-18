@@ -1,3 +1,4 @@
+import { ConfirmService } from './ui';
 import { output } from '@angular/core';
 import { partsMemory } from './core/services/parts-memory';
 import { assetPhotoSrc } from './core/services/compress-image';
@@ -102,8 +103,7 @@ import { Sheet, Icon, Toast } from './ui';
             <div class="wrap">
               @if (p.partCode) {
                 <button class="soft" (click)="toast.copy(p.partCode, 'کد قطعه کپی شد')">
-                  <code dir="ltr">{{ p.partCode }}</code
-                  ><i icon="Copy"></i>
+                  <code dir="ltr">{{ p.partCode }}</code><i icon="Copy"></i>
                 </button>
               }
               @if (p.price != null) {
@@ -151,8 +151,12 @@ import { Sheet, Icon, Toast } from './ui';
               }
             </div>
           }
-          <label>عنوان<input [(ngModel)]="spec.key" [placeholder]="examples().chips[0]" /></label>
-          <label>مقدار<input [(ngModel)]="spec.value" [placeholder]="examples().value" /></label>
+          <label
+            >نام ویژگی<input [(ngModel)]="spec.key" [placeholder]="examples().chips[0]"
+          /></label>
+          <label
+            >مقدار یا توضیح<input [(ngModel)]="spec.value" [placeholder]="examples().value"
+          /></label>
         }
         @if (idx < (part ? a().parts : a().specs).length) {
           <button class="danger" (click)="remove(part, idx)">حذف</button>
@@ -165,6 +169,7 @@ import { Sheet, Icon, Toast } from './ui';
   `,
 })
 export class Specs implements OnDestroy {
+  confirmation = inject(ConfirmService);
   s = inject(AssetStoreService);
   j = inject(JalaliService);
   a = this.s.active;
@@ -324,8 +329,8 @@ export class Specs implements OnDestroy {
     void this.persist(a);
   }
 
-  remove(part: boolean, index: number) {
-    if (!confirm('این مورد حذف شود؟')) return;
+  async remove(part: boolean, index: number) {
+    if (!(await this.confirmation.ask('این مورد حذف شود؟'))) return;
     clearTimeout(this.notesTimer);
     this.notesDirty = false;
     const a = { ...structuredClone(this.a()), notes: this.notes };

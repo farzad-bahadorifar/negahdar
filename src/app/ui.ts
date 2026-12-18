@@ -169,9 +169,11 @@ export class Toast {
       </div>
       <div class="sheet-body">
         <ng-content />
-        <div class="sheet-toast" [attr.data-tone]="toast.tone()" role="status">
-          {{ toast.text() }}
-        </div>
+        @if (toast.text()) {
+          <div class="sheet-toast" [attr.data-tone]="toast.tone()" role="status">
+            {{ toast.text() }}
+          </div>
+        }
       </div>
       <div class="sheet-footer">
         <ng-content select="[sheet-footer]" />
@@ -188,6 +190,42 @@ export class Sheet {
     afterNextRender(() => this.el.nativeElement.querySelector('dialog').showModal());
   }
   outside(e: MouseEvent) {
-    if ((e.target as HTMLElement).tagName === 'DIALOG') this.close.emit();
+    if (e.target === e.currentTarget) this.close.emit();
   }
+}
+
+@Injectable({ providedIn: 'root' })
+export class ConfirmService {
+  pending = signal<{
+    message: string;
+    action: string;
+    danger: boolean;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  ask(message: string, action = 'حذف', danger = true): Promise<boolean> {
+    if (this.pending()) return Promise.resolve(false);
+    return new Promise((resolve) => this.pending.set({ message, action, danger, resolve }));
+  }
+  finish(ok: boolean) {
+    const p = this.pending();
+    this.pending.set(null);
+    p?.resolve(ok);
+  }
+}
+@Component({
+  selector: 'confirm-sheet',
+  imports: [Sheet],
+  template: `@if (service.pending(); as p) {
+    <sheet title="تأیید" (close)="service.finish(false)"
+      ><p>{{ p.message }}</p>
+      <div class="grid2" sheet-footer>
+        <button class="primary" [class.delete-action]="p.danger" (click)="service.finish(true)">
+          {{ p.action }}</button
+        ><button class="outline" (click)="service.finish(false)">انصراف</button>
+      </div></sheet
+    >
+  }`,
+})
+export class ConfirmSheet {
+  service = inject(ConfirmService);
 }

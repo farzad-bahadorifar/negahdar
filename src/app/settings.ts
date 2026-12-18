@@ -1,3 +1,4 @@
+import { ConfirmService } from './ui';
 import { Capacitor } from '@capacitor/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -6,7 +7,6 @@ import { AssetStoreService, Theme } from './core/services/asset-store.service';
 import { NotificationService } from './core/services/notification.service';
 import { UpdateCheckService } from './core/services/update-check.service';
 import { fa } from './core/services/numbers';
-import { SCHEMA_VERSION } from './core/models/schema.models';
 import { FeedbackSheet } from './feedback-sheet';
 import { Icon, Sheet, Toast } from './ui';
 
@@ -36,15 +36,16 @@ import { Icon, Sheet, Toast } from './ui';
         }
       </div>
       @if (notif.isNative) {
-        <label class="row line toggle-row">
-          <span>فعال‌سازی اعلان‌های آفلاین</span>
-          <input
-            type="checkbox"
-            [checked]="notif.prefs().enabled"
-            [disabled]="notif.busy()"
-            (change)="toggleNotifications($any($event.target).checked)"
-          />
-        </label>
+        <button
+          class="row line toggle-row"
+          role="switch"
+          [attr.aria-checked]="notif.prefs().enabled"
+          [disabled]="notif.busy()"
+          (click)="toggleNotifications(!notif.prefs().enabled)"
+        >
+          <span>فعال‌سازی اعلان‌های آفلاین</span
+          ><span class="switch-track" aria-hidden="true"></span>
+        </button>
         @if (notif.permissionDenied()) {
           <small class="danger">
             مجوز ارسال اعلان داده نشد. از تنظیمات اندروید اعلان‌های
@@ -55,15 +56,15 @@ import { Icon, Sheet, Toast } from './ui';
           <span class="line"><i icon="Clock"></i>ساعت یادآوری</span>
           <span class="pill">{{ hourLabel(notif.prefs().hour) }}</span>
         </button>
-        <label class="row divided line toggle-row">
-          <span>یادآور ماهانهٔ ثبت کارکرد</span>
-          <input
-            type="checkbox"
-            [checked]="notif.prefs().monthlyUsageCheckin"
-            [disabled]="notif.busy()"
-            (change)="notif.setMonthlyCheckin($any($event.target).checked)"
-          />
-        </label>
+        <button
+          class="row divided line toggle-row"
+          role="switch"
+          [attr.aria-checked]="notif.prefs().monthlyUsageCheckin"
+          [disabled]="notif.busy()"
+          (click)="notif.setMonthlyCheckin(!notif.prefs().monthlyUsageCheckin)"
+        >
+          <span>یادآور ماهانهٔ ثبت کارکرد</span><span class="switch-track" aria-hidden="true"></span>
+        </button>
         <button
           type="button"
           class="outline full"
@@ -72,29 +73,32 @@ import { Icon, Sheet, Toast } from './ui';
         >
           <i icon="Bell"></i>ارسال اعلان فوری (تست نمایش)
         </button>
-        <button
-          type="button"
-          class="soft full"
-          [disabled]="notif.busy()"
-          (click)="sendDelayedTest()"
-        >
-          <i icon="Clock"></i>تست یادآور پس‌زمینه (۱۰ ثانیه دیگر)
-        </button>
-        <small class="helper-caption">
-          دکمه را بزنید و از برنامه خارج شوید؛ اگر تا ۱ دقیقه نیامد، محدودیت باتری گوشی را برای
-          <span dir="ltr">Negahdar</span> غیرفعال کنید.
-        </small>
-        <small class="helper-caption">
-          مجوز: <b>{{ permissionLabel() }}</b> • تعداد یادآور زمان‌بندی‌شده:
-          <b>{{ fa(notif.scheduledCount()) }}</b>
-        </small>
-        @if (notif.lastError()) {
-          <small class="danger helper-caption">{{ notif.lastError() }}</small>
-        }
-        <small class="helper-caption">
-          در گوشی‌های شیائومی و اندروید ۱۳+، برای نمایش روی صفحه، گزینه اعلان‌های شناور و عدم
-          محدودیت باتری را در تنظیمات گوشی فعال کنید.
-        </small>
+        <details [open]="!!notif.lastError() || notif.permissionDenied()">
+          <summary>راهنما و عیب‌یابی اعلان‌ها</summary>
+          <button
+            type="button"
+            class="soft full"
+            [disabled]="notif.busy()"
+            (click)="sendDelayedTest()"
+          >
+            <i icon="Clock"></i>تست یادآور پس‌زمینه (۱۰ ثانیه دیگر)
+          </button>
+          <small class="helper-caption">
+            دکمه را بزنید و از برنامه خارج شوید؛ اگر تا ۱ دقیقه نیامد، محدودیت باتری گوشی را برای
+            <span dir="ltr">Negahdar</span> غیرفعال کنید.
+          </small>
+          <small class="helper-caption">
+            مجوز: <b>{{ permissionLabel() }}</b> • تعداد یادآور زمان‌بندی‌شده:
+            <b>{{ fa(notif.scheduledCount()) }}</b>
+          </small>
+          @if (notif.lastError()) {
+            <small class="danger helper-caption">{{ notif.lastError() }}</small>
+          }
+          <small class="helper-caption">
+            در گوشی‌های شیائومی و اندروید ۱۳+، برای نمایش روی صفحه، گزینه اعلان‌های شناور و عدم
+            محدودیت باتری را در تنظیمات گوشی فعال کنید.
+          </small>
+        </details>
       } @else {
         <p>اعلان‌های زمان‌بندی‌شده آفلاین در نسخه اندروید فعال هستند.</p>
       }
@@ -102,7 +106,6 @@ import { Icon, Sheet, Toast } from './ui';
     <section class="card">
       <div class="row">
         <h2>حافظهٔ محلی</h2>
-        <code class="pill" dir="ltr">Schema v{{ schema }}</code>
       </div>
       <div class="stats">
         @for (x of counts(); track x.label) {
@@ -116,13 +119,13 @@ import { Icon, Sheet, Toast } from './ui';
       </p>
     </section>
     <section class="card">
-      <h2>بکاپ و بازیابی آفلاین</h2>
-      <p>فایل بکاپ شامل عکس‌ها و اطلاعات شخصی شماست و رمزگذاری نمی‌شود.</p>
+      <h2>پشتیبان و بازیابی آفلاین</h2>
+      <p>فایل پشتیبان شامل عکس‌ها و اطلاعات شخصی شماست و رمزگذاری نمی‌شود.</p>
       <button type="button" class="primary full" [disabled]="busy()" (click)="download()">
-        <i icon="Download"></i>دانلود فایل بکاپ کامل
+        <i icon="Download"></i>دانلود فایل پشتیبان کامل
       </button>
       <label class="outline full">
-        <i icon="Upload"></i>بازیابی از فایل بکاپ
+        <i icon="Upload"></i>بازیابی از فایل پشتیبان
         <input
           type="file"
           hidden
@@ -132,7 +135,7 @@ import { Icon, Sheet, Toast } from './ui';
         />
       </label>
       <small class="helper-caption">
-        فرمت پشتیبانی‌شده: فایل بکاپ نگهدار (<span dir="ltr">.json</span>)
+        فایل پشتیبان نگهدار (برای ذخیره یا انتقال به گوشی دیگر)
       </small>
     </section>
     <section class="card">
@@ -159,7 +162,7 @@ import { Icon, Sheet, Toast } from './ui';
           >
           <p>
             نصب نسخه جدید امضاشده روی نسخه فعلی بدون پاک شدن اطلاعات انجام می‌شود؛ برای اطمینان
-            می‌توانید قبل از نصب یک بکاپ بگیرید.
+            می‌توانید قبل از نصب نسخهٔ پشتیبان بگیرید.
           </p>
           <a
             class="primary full"
@@ -198,20 +201,7 @@ import { Icon, Sheet, Toast } from './ui';
         <i icon="ChevronLeft"></i>
       </a>
     </section>
-    <section class="card">
-      <h2>همگام‌سازی بین دستگاه‌ها</h2>
-      @for (p of s.sync.providers; track p.id) {
-        <div class="row divided">
-          <span>{{ labels[p.id] || p.displayName }}</span>
-          @if (p === s.sync.active) {
-            <span class="pill ok">فعال</span>
-          } @else {
-            <small>آماده اتصال در نسخه‌های آینده</small>
-          }
-        </div>
-      }
-      <p>اتصال به سرویس‌های دیگر هنوز فعال نیست. اطلاعات از دستگاه خارج نمی‌شود.</p>
-    </section>
+
     <div class="center">
       <a class="link" [href]="repoUrl" target="_blank" rel="noopener noreferrer">
         کد متن‌باز نگهدار در GitHub
@@ -244,6 +234,7 @@ import { Icon, Sheet, Toast } from './ui';
   `,
 })
 export class SettingsPage {
+  confirmation = inject(ConfirmService);
   s = inject(AssetStoreService);
   notif = inject(NotificationService);
   update = inject(UpdateCheckService);
@@ -253,7 +244,7 @@ export class SettingsPage {
   hourSheet = signal(false);
   feedbackOpen = signal(false);
   fa = fa;
-  schema = SCHEMA_VERSION;
+
   version = APP_CONFIG.version;
   repoUrl = APP_CONFIG.repoUrl;
   releasesUrl = APP_CONFIG.releasesUrl;
@@ -268,16 +259,11 @@ export class SettingsPage {
     { hour: 10, label: '۱۰ صبح' },
     { hour: 18, label: '۶ عصر' },
   ] as const;
-  labels: Record<string, string> = {
-    local: 'فقط روی همین دستگاه (Local)',
-    'google-drive': 'Google Drive شخصی',
-    webdav: 'سرور WebDAV',
-    nestjs: 'سرور اختصاصی NestJS',
-  };
+
   counts = computed(() =>
     [this.s.assets(), this.s.rules(), this.s.logs(), this.s.photos()].map((a, i) => ({
       n: a.length,
-      label: ['وسایل', 'قوانین', 'رویدادها', 'عکس‌ها'][i],
+      label: ['وسایل', 'یادآورها', 'سوابق', 'عکس‌ها'][i],
     })),
   );
   size = computed(() => {
@@ -346,7 +332,7 @@ export class SettingsPage {
     this.busy.set(true);
     try {
       await this.s.backup.download();
-      this.toast.show('فایل بکاپ آماده شد');
+      this.toast.show('فایل پشتیبان آماده شد');
     } catch {
       this.toast.show('خروجی ذخیره نشد', 'error');
     } finally {
@@ -361,13 +347,15 @@ export class SettingsPage {
     try {
       const { data } = this.s.migration.migrateBackup(await file.text());
       if (
-        confirm(
+        await this.confirmation.ask(
           fa(data.assets.length) +
             ' وسیله، ' +
             fa(data.logs.length) +
-            ' رویداد و ' +
+            ' سابقه و ' +
             fa(data.attachments.length) +
             ' عکس یافت شد. همهٔ داده‌های فعلی جایگزین شوند؟',
+          'تأیید و جایگزینی',
+          false,
         )
       ) {
         await this.s.restore(file);
