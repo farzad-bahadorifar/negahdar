@@ -116,7 +116,7 @@ export class QuickLog {
         this.photos.update((arr) => [...arr, photo]);
       }
     } catch {
-      this.toast.show('خواندن تصویر ممکن نیست');
+      this.toast.show('خواندن تصویر ممکن نیست', 'error');
     } finally {
       input.value = '';
       this.busy.set(false);
@@ -130,12 +130,12 @@ export class QuickLog {
   async save() {
     const e = this.entry;
     const title = e.title.trim() || this.titles();
-    if (!title) return this.toast.show('یک مورد انتخاب کنید یا عنوان بنویسید');
+    if (!title) return this.toast.show('یک مورد انتخاب کنید یا عنوان بنویسید', 'error');
     const partsCost = parseNumber(e.partsCost);
     const laborCost = parseNumber(e.laborCost);
     const usageAtService = this.a.usageUnit === 'none' ? undefined : parseNumber(e.usageAtService);
     if ([partsCost, laborCost, usageAtService].some(Number.isNaN))
-      return this.toast.show('اعداد واردشده معتبر نیستند');
+      return this.toast.show('اعداد واردشده معتبر نیستند', 'error');
     if (
       this.update &&
       usageAtService != null &&
@@ -166,7 +166,7 @@ export class QuickLog {
       this.close.emit();
       this.toast.show('سرویس ثبت شد');
     } catch {
-      this.toast.show('ثبت انجام نشد. ورودی‌ها و فضای ذخیره‌سازی را بررسی کنید');
+      this.toast.show('ثبت انجام نشد. ورودی‌ها و فضای ذخیره‌سازی را بررسی کنید', 'error');
     } finally {
       this.busy.set(false);
     }

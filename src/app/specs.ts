@@ -1,3 +1,8 @@
+import { output } from '@angular/core';
+import { partsMemory } from './core/services/parts-memory';
+import { assetPhotoSrc } from './core/services/compress-image';
+import { fa } from './core/services/numbers';
+import { ReceiptPhoto } from './receipt';
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetStoreService, Part } from './core/services/asset-store.service';
@@ -8,15 +13,13 @@ import { Sheet, Icon, Toast } from './ui';
 
 @Component({
   selector: 'specs-page',
-  imports: [FormsModule, Sheet, Icon],
+  imports: [ReceiptPhoto, FormsModule, Sheet, Icon],
   template: `
-    <button type="button" class="soft full" (click)="copy()">
-      <i icon="Clipboard"></i>کپی متن برای خرید / ارسال
-    </button>
     @if (hasWarranty()) {
       <section class="card warranty-card">
         <div class="row">
           <h2>گارانتی و خرید</h2>
+          <button class="link" (click)="warranty.emit()">ویرایش</button>
           @if (warrantyStatus(); as ws) {
             <span class="pill" [class]="ws.tone">{{ ws.label }}</span>
           }
@@ -41,66 +44,28 @@ import { Sheet, Icon, Toast } from './ui';
             </div>
           }
         </div>
+
+        @if (a().warrantyPhotoBase64) {
+          <receipt-photo [src]="src(a().warrantyPhotoBase64)" />
+        }
       </section>
+    } @else {
+      <button class="link" (click)="warranty.emit()">
+        + ثبت تاریخ خرید، گارانتی و عکس فاکتور خرید
+      </button>
     }
     <section class="card">
       <div class="row">
-        <h2>مشخصات ثابت وسیله</h2>
-        <button type="button" class="link" (click)="edit(false)">+ افزودن</button>
+        <h2>مشخصات وسیله</h2>
+        <button class="link" (click)="edit(false)">+ افزودن ویژگی</button>
       </div>
-      @for (x of a().specs; track $index) {
-        <div class="row divided">
-          <p>
-            {{ x.key }} <b>{{ x.value }}</b>
-          </p>
-          <div class="line">
-            <button type="button" aria-label="ویرایش مشخصه" (click)="edit(false, $index)">
-              <i icon="Pencil"></i>
-            </button>
-            <button type="button" aria-label="حذف مشخصه" (click)="remove(false, $index)">
-              <i icon="Trash2"></i>
-            </button>
-          </div>
-        </div>
-      } @empty {
-        <p>
-          اطلاعاتی که همیشه ثابت‌اند و موقع خرید یا تعمیر لازم می‌شوند (مثل نوع موتور، رنگ یا آمپر
-          باتری).
-        </p>
-      }
-    </section>
-    <section class="card">
-      <div class="row">
-        <h2>قطعات تأییدشده برای خرید بعدی</h2>
-        <button type="button" class="link" (click)="edit(true)">+ افزودن</button>
+      <div class="wrap">
+        @for (x of a().specs; track $index) {
+          <button class="chip" (click)="edit(false, $index)">{{ x.key }}: {{ x.value }}</button>
+        }
       </div>
-      @for (x of a().parts; track x.id) {
-        <div class="row divided">
-          <div>
-            <b>{{ x.name }}</b> {{ x.brand }}
-            @if (x.partCode) {
-              <button type="button" class="soft" (click)="toast.copy(x.partCode, 'کد قطعه کپی شد')">
-                <code dir="ltr">{{ x.partCode }}</code><i icon="Copy"></i>
-              </button>
-            }
-            <p>{{ x.note }}</p>
-          </div>
-          <div class="line">
-            <button type="button" aria-label="ویرایش قطعه" (click)="edit(true, $index)">
-              <i icon="Pencil"></i>
-            </button>
-            <button type="button" aria-label="حذف قطعه" (click)="remove(true, $index)">
-              <i icon="Trash2"></i>
-            </button>
-          </div>
-        </div>
-      } @empty {
-        <p>کد و برند قطعاتی که قبلاً امتحان کرده‌اید تا دفعه بعد در بازار دقیقاً همان را بخرید.</p>
-      }
-    </section>
-    <section class="card">
       <div class="row">
-        <label for="asset-notes" class="notes-label">یادداشت‌های مهم من</label>
+        <label for="asset-notes" class="notes-label">یادداشت مهم</label>
         @if (notesStatus() === 'saving') {
           <span class="save-status">در حال ذخیره...</span>
         } @else if (notesStatus() === 'saved') {
@@ -109,24 +74,60 @@ import { Sheet, Icon, Toast } from './ui';
       </div>
       <textarea
         id="asset-notes"
-        rows="4"
+        rows="2"
         [ngModel]="notes"
         (ngModelChange)="onNotesChange($event)"
         (blur)="onNotesBlur()"
         placeholder="نکات مهم نگهداری، شماره رنگ یا تجربه تعمیرگاه..."
       ></textarea>
     </section>
+
+    <ng-content />
+    @if (memory().length) {
+      <section class="card">
+        <div class="row">
+          <h2>قطعات و خریدهای قبلی</h2>
+          <button class="link" (click)="edit(true)">+ افزودن قطعه</button>
+        </div>
+        @for (p of memory(); track $index) {
+          <div class="divided">
+            <div class="row">
+              <b>{{ p.name }} {{ p.brand }}</b>
+              @if (p.index != null) {
+                <button aria-label="ویرایش قطعه" (click)="edit(true, p.index)">
+                  <i icon="Pencil"></i>
+                </button>
+              }
+            </div>
+            <div class="wrap">
+              @if (p.partCode) {
+                <button class="soft" (click)="toast.copy(p.partCode, 'کد قطعه کپی شد')">
+                  <code dir="ltr">{{ p.partCode }}</code
+                  ><i icon="Copy"></i>
+                </button>
+              }
+              @if (p.price != null) {
+                <b>{{ fa(p.price) }} تومان</b>
+              }
+              @if (p.date) {
+                <time>{{ j.format(p.date) }}</time>
+              }
+              @if (p.receipt) {
+                <receipt-photo [id]="p.receipt" />
+              }
+            </div>
+            <p>{{ p.note }}</p>
+          </div>
+        }
+      </section>
+    } @else {
+      <button class="link full" (click)="edit(true)">+ ثبت برند یا کد قطعه برای خرید بعدی</button>
+    }
     @if (open()) {
       <sheet [title]="part ? 'قطعهٔ تأییدشده' : 'مشخصهٔ ثابت وسیله'" (close)="open.set(false)">
         @if (part) {
-          <label
-            >نام قطعه<input
-              [(ngModel)]="p.name"
-              placeholder="مثلاً کیت کلاچ، تسمه تایم یا فیلتر روغن"
-          /></label>
-          <label
-            >برند<input [(ngModel)]="p.brand" placeholder="مثلاً لوک، پاورگریپ یا ایساکو"
-          /></label>
+          <label>نام قطعه<input [(ngModel)]="p.name" [placeholder]="examples().part" /></label>
+          <label>برند<input [(ngModel)]="p.brand" [placeholder]="examples().brand" /></label>
           <label
             >کد قطعه<input
               class="mono-ltr"
@@ -134,16 +135,11 @@ import { Sheet, Icon, Toast } from './ui';
               [(ngModel)]="p.partCode"
               placeholder="مثلاً 620304900"
           /></label>
-          <label
-            >یادداشت<textarea
-              [(ngModel)]="p.note"
-              placeholder="مثلاً ۱۱۴ دندانه، مدل پری‌دمپر"
-            ></textarea>
-          </label>
+          <label>یادداشت<textarea [(ngModel)]="p.note" placeholder="نکات خرید"></textarea></label>
         } @else {
-          @if (a().category === 'vehicle' || a().category === 'motorcycle') {
+          @if (examples().chips.length) {
             <div class="wrap">
-              @for (chip of specChips; track chip) {
+              @for (chip of examples().chips; track chip) {
                 <button
                   type="button"
                   class="chip"
@@ -155,12 +151,11 @@ import { Sheet, Icon, Toast } from './ui';
               }
             </div>
           }
-          <label
-            >عنوان<input [(ngModel)]="spec.key" placeholder="مثلاً موتور، رنگ یا باتری"
-          /></label>
-          <label
-            >مقدار<input [(ngModel)]="spec.value" placeholder="مثلاً XU7 مدل ۹۹ یا ۷۴ آمپر"
-          /></label>
+          <label>عنوان<input [(ngModel)]="spec.key" [placeholder]="examples().chips[0]" /></label>
+          <label>مقدار<input [(ngModel)]="spec.value" [placeholder]="examples().value" /></label>
+        }
+        @if (idx < (part ? a().parts : a().specs).length) {
+          <button class="danger" (click)="remove(part, idx)">حذف</button>
         }
         <div sheet-footer>
           <button type="button" class="primary full" (click)="save()">ذخیره</button>
@@ -174,7 +169,42 @@ export class Specs implements OnDestroy {
   j = inject(JalaliService);
   a = this.s.active;
   toast = inject(Toast);
-  readonly specChips = ['موتور', 'مدل', 'رنگ', 'باتری', 'نوع روغن', 'سایز لاستیک', 'پلاک'];
+  warranty = output<void>();
+  fa = fa;
+  src = assetPhotoSrc;
+  memory = computed(() => partsMemory(this.a(), this.s.currentLogs()));
+  examples = computed(() => {
+    switch (this.a().category) {
+      case 'appliance':
+        return {
+          chips: ['برند و مدل', 'شماره سریال', 'ظرفیت', 'فروشگاه خرید', 'رنگ'],
+          value: 'مثلاً ال‌جی ۷ کیلویی یا مدل RO-6',
+          part: 'فیلتر الیافی مرحله ۱',
+          brand: 'ال‌جی',
+        };
+      case 'bicycle':
+        return {
+          chips: ['سایز تنه', 'سایز چرخ', 'شانژمان', 'سایز لاستیک', 'رنگ'],
+          value: 'مثلاً ۲۹ اینچ یا شیمانو تورنی',
+          part: 'زنجیر یا لنت دوچرخه',
+          brand: 'شیمانو',
+        };
+      case 'general':
+        return {
+          chips: ['برند و مدل', 'شماره سریال', 'رنگ', 'محل نگهداری'],
+          value: 'مثلاً مدل یا مشخصه مهم',
+          part: 'نام قطعه',
+          brand: 'نام سازنده',
+        };
+      default:
+        return {
+          chips: ['موتور', 'مدل', 'رنگ', 'باتری', 'نوع روغن', 'سایز لاستیک', 'پلاک'],
+          value: 'مثلاً XU7 مدل ۹۹ یا ۷۴ آمپر',
+          part: 'فیلتر روغن یا کیت کلاچ',
+          brand: 'ایساکو',
+        };
+    }
+  });
 
   notes = '';
   notesStatus = signal<'idle' | 'saving' | 'saved'>('idle');
@@ -185,7 +215,12 @@ export class Specs implements OnDestroy {
   spec!: Asset['specs'][number];
 
   hasWarranty = computed(() =>
-    Boolean(this.a()?.purchaseDate || this.a()?.warrantyUntil || this.a()?.warrantyProvider),
+    Boolean(
+      this.a()?.warrantyPhotoBase64 ||
+      this.a()?.purchaseDate ||
+      this.a()?.warrantyUntil ||
+      this.a()?.warrantyProvider,
+    ),
   );
   warrantyStatus = computed(() => getWarrantyStatus(this.a()?.warrantyUntil));
 
@@ -231,7 +266,7 @@ export class Specs implements OnDestroy {
   private async flushNotes(silent = false) {
     if (!this.notesDirty) return;
     const current = this.a();
-    if (!current) return;
+    if (!current || current.id !== this.activeAssetId) return;
 
     if ((current.notes ?? '') === this.notes) {
       this.notesDirty = false;
@@ -250,7 +285,7 @@ export class Specs implements OnDestroy {
       this.notesDirty = true;
       if (!silent) {
         this.notesStatus.set('idle');
-        this.toast.show('ذخیرهٔ یادداشت انجام نشد');
+        this.toast.show('ذخیرهٔ یادداشت انجام نشد', 'error');
       }
     }
   }
@@ -261,7 +296,9 @@ export class Specs implements OnDestroy {
       [
         a.name,
         ...a.specs.map((x) => x.key + ' — ' + x.value),
-        ...a.parts.map((x) => [x.name, x.brand, x.partCode, x.note].filter(Boolean).join(' · ')),
+        ...this.memory().map((x) =>
+          [x.name, x.brand, x.partCode, x.note].filter(Boolean).join(' · '),
+        ),
       ].join('\n'),
       'متن خرید کپی شد',
     );
@@ -281,7 +318,7 @@ export class Specs implements OnDestroy {
     this.notesDirty = false;
     const a = { ...structuredClone(this.a()), notes: this.notes };
     if (this.part ? !this.p.name.trim() : !this.spec.key.trim() || !this.spec.value.trim())
-      return this.toast.show('فیلدهای اصلی را تکمیل کنید');
+      return this.toast.show('فیلدهای اصلی را تکمیل کنید', 'error');
     if (this.part) a.parts[this.idx] = this.p;
     else a.specs[this.idx] = this.spec;
     void this.persist(a);
@@ -302,7 +339,7 @@ export class Specs implements OnDestroy {
       this.open.set(false);
       this.toast.show('دفترچه و قطعات ذخیره شد');
     } catch {
-      this.toast.show('ذخیره انجام نشد');
+      this.toast.show('ذخیره انجام نشد', 'error');
     }
   }
 }

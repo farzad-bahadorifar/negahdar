@@ -1,4 +1,4 @@
-<main [class.has-fab]="view() === 'asset' && !!a()">
+<main>
   @if (failed()) {
     <p class="card">دسترسی به حافظهٔ دستگاه ممکن نیست. تنظیمات مرورگر را بررسی کنید.</p>
   } @else if (!ready()) {
@@ -84,212 +84,183 @@
           <a class="link" routerLink="/app/settings">بازیابی از فایل بکاپ</a>
         </div>
       } @else {
-        <section class="card overall-radar">
+        <input
+          class="hub-search"
+          type="search"
+          [(ngModel)]="query"
+          placeholder="جستجو در وسایل، قطعه، برند، کد، تعمیرکار یا یادداشت..."
+        />
+        @if (query().trim()) {
+          @for (h of hits(); track $index) {
+            <article class="card">
+              <a class="result-head" [routerLink]="['/app/assets', h.asset.id]"
+                ><span class="pill ok">{{ h.asset.name }}</span
+                ><b>{{ h.title }}</b
+                ><i icon="ChevronLeft"></i
+              ></a>
+              <div class="wrap">
+                {{ h.brand }}
+                @if (h.partCode) {
+                  <button class="soft" (click)="toast.copy(h.partCode, 'کد قطعه کپی شد')">
+                    <code dir="ltr">{{ h.partCode }}</code
+                    ><i icon="Copy"></i>
+                  </button>
+                }
+                @if (h.log; as l) {
+                  @if (cost(l) != null) {
+                    <b>{{ fa(cost(l)) }} تومان</b>
+                  }
+                  <time>{{ j.format(l.date) }}</time>
+                  @if (l.attachmentIds.length) {
+                    <receipt-photo [id]="l.attachmentIds[0]" />
+                  }
+                }
+              </div>
+              <p>{{ h.note }}</p>
+            </article>
+          } @empty {
+            <p class="center">نتیجه‌ای پیدا نشد</p>
+          }
+        } @else {
+          @if (upcoming().length) {
+            <section class="card tasks">
+              <h2>کارهای نزدیک و مهم</h2>
+              @for (item of upcoming(); track $index) {
+                <div class="row divided">
+                  <a
+                    class="task"
+                    [class.late]="item.urgent"
+                    [routerLink]="['/app/assets', item.asset.id]"
+                    ><b>{{ item.title }}</b> · {{ item.asset.name
+                    }}<small>{{ item.remaining }}</small></a
+                  >
+                  @if (item.rule) {
+                    <button class="soft" (click)="fromList(item.asset, item.rule)">انجام شد</button>
+                  }
+                </div>
+              }
+            </section>
+          } @else {
+            <p class="calm">همه‌چیز مرتب است — کار نزدیکی ندارید</p>
+          }
           <div class="row">
-            <h2>وضعیت کلی رادار</h2>
-            <small>{{ fa(s.assets().length) }} وسیله</small>
+            <h2>وسایل من</h2>
+            <button class="link" (click)="open('choose')">+ افزودن وسیله جدید</button>
           </div>
-          <div class="overall-grid">
-            <div class="overall-item overdue">
-              <span class="dot dot-red"></span>
-              <b>{{ fa(overallRadar().overdue) }}</b>
-              <small>فوری</small>
-            </div>
-            <div class="overall-item soon">
-              <span class="dot dot-amber"></span>
-              <b>{{ fa(overallRadar().soon) }}</b>
-              <small>نزدیک</small>
-            </div>
-            <div class="overall-item ok">
-              <span class="dot dot-green"></span>
-              <b>{{ fa(overallRadar().ok) }}</b>
-              <small>سالم</small>
-            </div>
-          </div>
-        </section>
-        <div class="row">
-          <h1>وسایل من</h1>
-          <button type="button" class="primary" (click)="open('choose')">
-            + افزودن وسیله جدید
-          </button>
-        </div>
-        @for (c of cards(); track c.a.id) {
-          <section class="card">
-            <div class="line">
+          @for (c of cards(); track c.a.id) {
+            <a class="card hub-asset" [routerLink]="['/app/assets', c.a.id]">
               @if (c.a.photoBase64) {
-                <img class="asset-thumb" [src]="photoSrc(c.a.photoBase64)" [alt]="c.a.name" />
+                <img class="asset-thumb" [src]="photoSrc(c.a.photoBase64)" alt="" />
               } @else {
-                <span class="badge">
-                  <i [icon]="categoryIcon(c.a.category)"></i>
-                </span>
+                <span class="badge"><i [icon]="categoryIcon(c.a.category)"></i></span>
               }
               <div>
-                <h2>{{ c.a.name }}</h2>
+                <b>{{ c.a.name }}</b>
                 @if (c.a.usageUnit !== 'none') {
                   <small>{{ fa(c.a.currentUsage) }} {{ unit[c.a.usageUnit] }}</small>
                 }
               </div>
-            </div>
-            <div class="wrap">
               @for (g of c.counts; track g.id) {
-                @if (g.count) {
+                @if (g.count && (g.id === 'soon' || g.id === 'overdue')) {
                   <span class="pill" [class]="g.id">{{ fa(g.count) }} {{ g.short }}</span>
                 }
               }
-            </div>
-            <div class="grid2">
-              <a class="outline" [routerLink]="['/app/assets', c.a.id]">مشاهده داشبورد</a>
-              <button type="button" class="soft" (click)="fromList(c.a)">+ ثبت سرویس</button>
-            </div>
-          </section>
+              <i icon="ChevronLeft"></i
+            ></a>
+          }
         }
       }
     } @else if (a(); as asset) {
-      <header class="stickyHead">
-        <div class="row">
-          <div class="line switch-group">
-            <button
-              type="button"
-              class="header-avatar-btn"
-              aria-label="ویرایش وسیله و عکس"
-              (click)="edit()"
-            >
-              @if (asset.photoBase64) {
-                <img
-                  class="asset-thumb-sm"
-                  [src]="photoSrc(asset.photoBase64)"
-                  [alt]="asset.name"
-                />
-              } @else {
-                <span class="avatar-icon-sm"><i [icon]="categoryIcon(asset.category)"></i></span>
-              }
+      <header class="stickyHead dossier">
+        <a class="icon" routerLink="/app/home" aria-label="خانه"><i icon="ArrowRight"></i></a
+        ><button class="switch" (click)="open('switch')">
+          <span>{{ asset.name }}</span
+          ><i icon="ChevronDown"></i></button
+        ><button aria-label="گزینه‌ها" (click)="open('menu')">
+          <i icon="EllipsisVertical"></i>
+        </button>
+      </header>
+      <section class="card">
+        <div class="line hero-asset">
+          @if (asset.photoBase64) {
+            <receipt-photo [src]="photoSrc(asset.photoBase64)" />
+          } @else {
+            <button class="badge" aria-label="افزودن عکس" (click)="edit()">
+              <i [icon]="categoryIcon(asset.category)"></i>
             </button>
-            <button type="button" class="switch" (click)="open('switch')">
-              <span>{{ asset.name }}</span>
-              <i icon="ChevronDown"></i>
-            </button>
+          }
+          <div>
+            <h2>{{ asset.name }}</h2>
+            <small>{{ category(asset) }}</small>
           </div>
-          <div class="line">
-            <span class="status-pill"><span class="status-dot"></span>ذخیره محلی</span>
-            <button type="button" aria-label="گزینه‌ها" (click)="open('menu')">
-              <i icon="EllipsisVertical"></i>
-            </button>
-          </div>
+          <button aria-label="ویرایش عکس و وسیله" (click)="edit()"><i icon="Pencil"></i></button>
         </div>
         @if (asset.usageUnit !== 'none') {
           <div class="row meter">
-            <span>
-              کارکرد فعلی <b>{{ fa(asset.currentUsage) }} {{ unit[asset.usageUnit] }}</b>
-            </span>
-            <button type="button" (click)="edit(true)"><i icon="Pencil"></i>آپدیت</button>
+            <b>{{ fa(asset.currentUsage) }} {{ unit[asset.usageUnit] }}</b
+            ><button (click)="edit(true)">به‌روزرسانی</button>
           </div>
         }
-        <nav>
-          @for (label of ['رادار سلامت', 'دفترچه و قطعات', 'تاریخچه']; track label) {
-            <button type="button" [class.active]="tab() === $index" (click)="tab.set($index)">
-              <i [icon]="$index === 0 ? 'Activity' : $index === 1 ? 'NotebookText' : 'History'"></i>
-              {{ label }}
-            </button>
-          }
-        </nav>
-      </header>
-      <div class="dashboard-content">
-        @switch (tab()) {
-          @case (0) {
-            <div class="row">
-              <h2>
-                یادآورها <small>{{ fa(health().length) }} قانون</small>
-              </h2>
-              <button type="button" class="link" (click)="editRule()">
-                + افزودن قانون / یادآور
-              </button>
-            </div>
-            @if (!health().length) {
-              <div class="card center">
-                <i icon="CalendarDays"></i>
-                <h3>هنوز یادآوری ندارید</h3>
-                <p>برای سرویس بعدی، فاصلهٔ زمانی یا کارکرد تعیین کنید.</p>
-              </div>
-            }
-            @for (g of grouped(); track g.id) {
-              <section class="radar" [class]="g.id">
-                <h3 class="group">{{ g.title }} ({{ fa(g.items.length) }})</h3>
-                @for (item of g.items; track item.rule.id) {
-                  <article class="card">
-                    <div class="row">
-                      <h3>{{ item.rule.title }}</h3>
-                      <button type="button" class="soft" (click)="quick(item.rule)">
-                        <i icon="Check"></i>انجام شد
-                      </button>
-                    </div>
-                    @if (interval(item.rule); as text) {
-                      <p>{{ text }}</p>
-                    } @else {
-                      <button
-                        type="button"
-                        class="link inline-shortcut"
-                        (click)="editRule(item.rule)"
-                      >
-                        تعیین بازه
-                      </button>
+      </section>
+      <specs-page (warranty)="edit(false, true)">
+        <div class="row">
+          <h2>یادآورها</h2>
+          <button class="link" (click)="editRule()">+ یادآور جدید</button>
+        </div>
+        @for (g of grouped(); track g.id) {
+          @if (g.id === 'unset') {
+            <details class="suggestions">
+              <summary>یادآورهای پیشنهادی ({{ fa(g.items.length) }})</summary>
+              @for (x of g.items; track x.rule.id) {
+                <div class="divided">
+                  <div class="row">
+                    <b>{{ x.rule.title }}</b
+                    ><button aria-label="ویرایش یادآور" (click)="editRule(x.rule)">
+                      <i icon="Pencil"></i></button
+                    ><button aria-label="حذف یادآور" (click)="deleteRule(x.rule)">
+                      <i icon="Trash2"></i>
+                    </button>
+                  </div>
+                  <small>{{ interval(x.rule) }}</small>
+                  <div class="grid2">
+                    <button class="soft" (click)="start(x.rule)">شروع از امروز</button
+                    ><button class="outline" (click)="quick(x.rule)">ثبت انجام</button>
+                  </div>
+                </div>
+              }
+            </details>
+          } @else {
+            @for (x of g.items; track x.rule.id) {
+              <article class="card radar" [class]="g.id">
+                <div class="row">
+                  <b>{{ x.rule.title }}</b
+                  ><button class="soft" (click)="quick(x.rule)">انجام شد</button>
+                </div>
+                <small>{{ interval(x.rule) }}</small><progress
+                  max="100"
+                  [value]="x.progressPercent"
+                ></progress>
+                <div class="row">
+                  <small>
+                    @if (x.remainingDays != null) {
+                      {{ left(x.remainingDays, 'روز') }}
                     }
-                    @if (item.status !== 'unset') {
-                      <progress max="100" [value]="item.progressPercent"></progress>
+                    @if (x.remainingUsage != null) {
+                      {{ left(x.remainingUsage, unit[asset.usageUnit]) }}
                     }
-                    <div class="row">
-                      <small>
-                        @if (item.remainingUsage != null) {
-                          {{ left(item.remainingUsage, unit[asset.usageUnit]) }}
-                        }
-                        @if (item.remainingUsage != null && item.remainingDays != null) {
-                          <span> · </span>
-                        }
-                        @if (item.remainingDays != null) {
-                          {{ left(item.remainingDays, 'روز') }}
-                        }
-                        @if (item.status === 'unset') {
-                          {{
-                            item.lastDate
-                              ? 'سرویس ثبت شده، فاصله یا کارکرد را تکمیل کنید'
-                              : 'هنوز سرویسی ثبت نشده'
-                          }}
-                        }
-                      </small>
-                      <div class="line">
-                        <button
-                          type="button"
-                          aria-label="ویرایش قانون"
-                          (click)="editRule(item.rule)"
-                        >
-                          <i icon="Pencil"></i>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="حذف قانون"
-                          (click)="deleteRule(item.rule)"
-                        >
-                          <i icon="Trash2"></i>
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                }
-              </section>
+                  </small>
+                  <button aria-label="ویرایش یادآور" (click)="editRule(x.rule)">
+                    <i icon="Pencil"></i></button
+                  ><button aria-label="حذف یادآور" (click)="deleteRule(x.rule)">
+                    <i icon="Trash2"></i>
+                  </button>
+                </div>
+              </article>
             }
-          }
-          @case (1) {
-            <specs-page />
-          }
-          @case (2) {
-            <timeline-page (edit)="quick(undefined, $event)" />
           }
         }
-      </div>
-      <footer class="fab-bar">
-        <button type="button" class="primary full" (click)="quick()">
-          <i icon="Plus"></i>ثبت سرویس / تعمیر جدید
-        </button>
-      </footer>
+      </specs-page>
+      <timeline-page (create)="quick()" (edit)="quick(undefined, $event)" />
     }
   }
   @if (modal() === 'log') {
@@ -298,6 +269,7 @@
     <sheet
       [title]="
         {
+          pick: 'برای کدام وسیله ثبت شود؟',
           choose: 'افزودن وسیله',
           new: 'وسیله جدید',
           edit: 'ویرایش وسیله',
@@ -310,6 +282,13 @@
       (close)="modal.set('')"
     >
       @switch (modal()) {
+        @case ('pick') {
+          @for (v of s.assets(); track v.id) {
+            <button class="option" (click)="fromList(v)">
+              <i [icon]="categoryIcon(v.category)"></i>{{ v.name }}
+            </button>
+          }
+        }
         @case ('switch') {
           @for (v of s.assets(); track v.id) {
             <button type="button" class="row option" (click)="go('/app/assets/' + v.id)">
@@ -359,8 +338,13 @@
             <i icon="Pencil"></i>ویرایش وسیله
           </button>
           <button type="button" class="option" [disabled]="pdfBusy()" (click)="exportPdf()">
-            <i icon="FileText"></i>{{ pdfBusy() ? 'در حال ساخت PDF…' : 'خروجی PDF دفترچه سرویس' }}
+            <i icon="FileText"></i>{{ pdfBusy() ? 'در حال ساخت PDF…' : 'خروجی PDF دفترچه' }}
           </button>
+          @if (a().specs.length || specs()?.memory()?.length) {
+            <button class="option" (click)="specs()?.copy(); modal.set('')">
+              <i icon="Copy"></i>کپی مشخصات برای خرید
+            </button>
+          }
           <button type="button" class="option danger" (click)="removeAsset()">
             <i icon="Trash2"></i>حذف وسیله
           </button>
@@ -436,7 +420,7 @@
               }
             </div>
             <label
-              >نام وسیله<input [(ngModel)]="draft.name" placeholder="مثلاً پژو ۲۰۶ یا فیلتر آب"
+              >نام وسیله<input [(ngModel)]="draft.name" placeholder="نام دلخواه وسیله"
             /></label>
             @if (modal() === 'new' && draft.category === 'appliance') {
               <div class="photo-field">
@@ -482,17 +466,39 @@
             </label>
           }
           @if (modal() !== 'usage') {
-            <details class="warranty-details">
+            @if (modal() === 'new' && draft.category !== 'general') {
+              <label class="line"
+                ><input type="checkbox" [(ngModel)]="startNow" />شروع شمارش یادآورهای زمانی از امروز
+                (یا تاریخ خرید)</label
+              >
+            }
+            <details class="warranty-details" [open]="focusWarranty">
               <summary>اطلاعات خرید و گارانتی (اختیاری)</summary>
               <jalali-date-field label="تاریخ خرید" [(ngModel)]="draft.purchaseDate" />
               <jalali-date-field label="پایان گارانتی" [(ngModel)]="draft.warrantyUntil" />
               <label>
                 شرکت گارانتی
-                <input
-                  [(ngModel)]="draft.warrantyProvider"
-                  placeholder="مثلاً ایران‌خودرو، گلدیران یا متفرقه"
-                />
+                <input [(ngModel)]="draft.warrantyProvider" placeholder="نام شرکت گارانتی" />
               </label>
+              <label class="outline full"
+                >عکس فاکتور خرید یا کارت گارانتی (اختیاری)<input
+                  type="file"
+                  hidden
+                  accept="image/*"
+                  [disabled]="photoBusy()"
+                  (change)="attachAssetPhoto($any($event.target), true)"
+              /></label>
+              @if (draft.warrantyPhotoBase64) {
+                <div class="line">
+                  <img
+                    class="thumb"
+                    [src]="photoSrc(draft.warrantyPhotoBase64)"
+                    alt="پیش‌نمایش گارانتی"
+                  /><button class="danger" (click)="draft.warrantyPhotoBase64 = undefined">
+                    حذف عکس گارانتی
+                  </button>
+                </div>
+              }
             </details>
           }
           @if (modal() === 'edit') {
@@ -524,7 +530,7 @@
     <feedback-sheet initialMode="template_request" (close)="feedbackOpen.set(false)" />
   }
   @if (toast.text()) {
-    <aside role="status">{{ toast.text() }}</aside>
+    <aside [attr.data-tone]="toast.tone()" role="status">{{ toast.text() }}</aside>
   }
 </main>
 @if (ready()) {
@@ -533,16 +539,7 @@
       <i icon="Home"></i>
       <span>خانه</span>
     </a>
-    <button
-      type="button"
-      class="bottom-tab"
-      [class.active]="view() === 'asset'"
-      [class.muted-tab]="!a()"
-      (click)="openActiveAsset()"
-    >
-      <i icon="Wrench"></i>
-      <span>وسیله</span>
-    </button>
+    <button class="primary new-entry" (click)="addEntry()"><i icon="Plus"></i>ثبت جدید</button>
     <a class="bottom-tab" [class.active]="view() === 'settings'" routerLink="/app/settings">
       <i icon="Settings"></i>
       <span>تنظیمات</span>

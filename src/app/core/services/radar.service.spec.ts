@@ -135,3 +135,14 @@ describe('RadarService', () => {
     expect(createTemplateRules('general', assetId)).toEqual([]);
   });
 });
+
+it('starts either clock independently or together until a real log takes precedence', () => {
+  const r = { ...rule, baselineDate: '2025-12-25', baselineUsage: 0 };
+  expect(radar.calculate(r, [], 85, now)).toMatchObject({
+    status: 'soon',
+    remainingDays: 1,
+    remainingUsage: 15,
+  });
+  expect(radar.calculate({ ...r, baselineDate: undefined }, [], 101, now).status).toBe('overdue');
+  expect(radar.calculate(r, [log], 0, now)).toMatchObject({ status: 'ok', remainingDays: 8 });
+});

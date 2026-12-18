@@ -91,12 +91,25 @@ export class AssetStoreService {
     this.changeVersion.update((v) => v + 1);
   }
 
-  async saveAsset(input: Asset, create = false, appliancePreset?: AppliancePresetId) {
+  async saveAsset(
+    input: Asset,
+    create = false,
+    appliancePreset?: AppliancePresetId,
+    startDate?: string,
+  ) {
     const a = asset.parse({ ...input, updatedAt: new Date().toISOString() });
     await this.write(async () => {
       if (create) {
         await db.assets.add(a);
         const templateRules = createTemplateRules(a.category, a.id, appliancePreset);
+        if (startDate)
+          for (const r of templateRules) {
+            if (r.intervalDays)
+              Object.assign(
+                r,
+                rule.parse({ ...r, baselineDate: startDate, baselineUsage: a.currentUsage }),
+              );
+          }
         if (templateRules.length) await db.rules.bulkAdd(templateRules);
         await db.meta.put({ key: 'lastActiveAssetId', value: a.id });
       } else {

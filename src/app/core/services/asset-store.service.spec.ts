@@ -73,3 +73,24 @@ describe('AssetStoreService', () => {
     expect(s.rules().length + s.logs().length + s.photos().length).toBe(0);
   });
 });
+
+it('starts only timed template rules without inserting a log', async () => {
+  const store = TestBed.inject(AssetStoreService);
+  await store.ready;
+  const a: Asset = {
+    ...stamp(),
+    name: 'آزمون',
+    category: 'vehicle',
+    usageUnit: 'km',
+    currentUsage: 20,
+    specs: [],
+    parts: [],
+  };
+  await store.saveAsset(a, true, undefined, '2025-01-01');
+  expect(store.currentLogs()).toEqual([]);
+  for (const rule of store.currentRules()) {
+    expect(rule.baselineDate).toBe(rule.intervalDays ? '2025-01-01' : undefined);
+    expect(rule.baselineUsage).toBe(rule.intervalDays ? 20 : undefined);
+  }
+  await store.deleteAsset(a.id);
+});

@@ -42,6 +42,19 @@ describe('buildNotificationPlan', () => {
     attachmentIds: [],
   };
 
+  it('schedules both reminders from a baseline without logs', () => {
+    const plan = buildNotificationPlan(
+      [{ ...asset, warrantyUntil: undefined }],
+      [{ ...rule, baselineDate: '2026-03-01' }],
+      [],
+      { enabled: true, hour: 10, monthlyUsageCheckin: false },
+      now,
+    );
+    expect(plan.map((n) => n.schedule?.at)).toEqual([
+      new Date(2026, 2, 24, 10),
+      new Date(2026, 2, 31, 10),
+    ]);
+  });
   it('returns empty list when notifications are disabled', () => {
     expect(
       buildNotificationPlan(

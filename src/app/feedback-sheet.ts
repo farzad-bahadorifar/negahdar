@@ -152,7 +152,7 @@ export class FeedbackSheet implements OnInit {
     const m = this.mode();
     if (m === 'template_request') {
       if (!this.assetCategoryName.trim() || !this.suggestedServices.trim()) {
-        this.toast.show('نام وسیله و سرویس‌های پیشنهادی را بنویسید');
+        this.toast.show('نام وسیله و سرویس‌های پیشنهادی را بنویسید', 'error');
         return null;
       }
       return {
@@ -168,7 +168,7 @@ export class FeedbackSheet implements OnInit {
     }
 
     if (!this.title.trim() || !this.description.trim()) {
-      this.toast.show('عنوان کوتاه و شرح را تکمیل کنید');
+      this.toast.show('عنوان کوتاه و شرح را تکمیل کنید', 'error');
       return null;
     }
 

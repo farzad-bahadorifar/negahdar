@@ -1,3 +1,6 @@
+import { viewChild } from '@angular/core';
+import { globalSearch, totalCost, upcomingWarranty } from './core/services/global-search';
+import { ReceiptPhoto } from './receipt';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -28,6 +31,7 @@ import { QuickLog } from './quick-log';
 
 @Component({
   imports: [
+    ReceiptPhoto,
     Icon,
     Sheet,
     FormsModule,
@@ -56,7 +60,7 @@ export class Workspace {
   );
   ready = signal(false);
   failed = signal(false);
-  tab = signal(0);
+
   modal = signal('');
   busy = signal(false);
   photoBusy = signal(false);
@@ -93,6 +97,7 @@ export class Workspace {
       const results = this.s.health(a);
       return {
         a,
+        results,
         counts: this.groups.map((g) => ({
           ...g,
           count: results.filter((x) => x.status === g.id).length,
@@ -100,22 +105,74 @@ export class Workspace {
       };
     }),
   );
-  overallRadar = computed(() => {
-    const totals = { overdue: 0, soon: 0, ok: 0 };
-    for (const c of this.cards()) {
-      for (const g of c.counts) {
-        if (g.id === 'overdue' || g.id === 'soon' || g.id === 'ok') {
-          totals[g.id] += g.count;
-        }
-      }
-    }
-    return totals;
-  });
 
+  specs = viewChild(Specs);
+  query = signal('');
+  cost = totalCost;
+  hits = computed(() => globalSearch(this.query(), this.s.assets(), this.s.logs(), this.s.rules()));
+  startNow = true;
+  focusWarranty = false;
+  category(a: Asset) {
+    return this.templates.find((t) => t.category === a.category)?.title;
+  }
+  upcoming = computed(() => {
+    const items: {
+      asset: Asset;
+      title: string;
+      rule?: MaintenanceRule;
+      urgent: boolean;
+      remaining: string;
+    }[] = [];
+    for (const { a, results } of this.cards()) {
+      for (const r of results)
+        if (r.status === 'overdue' || r.status === 'soon')
+          items.push({
+            asset: a,
+            title: r.rule.title,
+            rule: r.rule,
+            urgent: r.status === 'overdue',
+            remaining: [
+              r.remainingDays != null ? this.left(r.remainingDays, 'روز') : '',
+              r.remainingUsage != null ? this.left(r.remainingUsage, unit[a.usageUnit]) : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          });
+      const days = upcomingWarranty(a.warrantyUntil);
+      if (days != null)
+        items.push({
+          asset: a,
+          title: 'پایان گارانتی',
+          urgent: days <= 0,
+          remaining: days === 0 ? 'امروز' : this.left(days, 'روز'),
+        });
+    }
+    return items.sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  });
+  start(r: MaintenanceRule) {
+    if (
+      !r.intervalDays &&
+      (!r.intervalUsage || this.a().currentUsage == null || this.a().usageUnit === 'none')
+    ) {
+      if (r.intervalUsage && this.a().usageUnit !== 'none') this.edit(true);
+      else this.editRule(r);
+      this.toast.show('ابتدا فاصلهٔ زمانی یا کارکرد فعلی را وارد کنید', 'info');
+      return;
+    }
+    void this.run(
+      () =>
+        this.s.saveRule({
+          ...r,
+          baselineDate: this.j.today(),
+          baselineUsage: this.a().currentUsage,
+        }),
+      'یادآور فعال شد',
+    );
+  }
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(async (p) => {
       this.modal.set('');
-      this.tab.set(0);
+
       window.scrollTo(0, 0);
       const currentView =
         (this.route.snapshot.data['view'] as 'home' | 'asset' | 'settings') ?? 'home';
@@ -152,15 +209,11 @@ export class Workspace {
     void this.router.navigateByUrl(url);
   }
 
-  openActiveAsset() {
-    if (this.a()) {
-      this.go('/app/assets/' + this.a().id);
-    } else {
-      this.toast.show('ابتدا یک وسیله اضافه کنید');
-      this.go('/app/home');
-    }
+  addEntry() {
+    if (!this.s.assets().length) this.open('choose');
+    else if (this.view() === 'asset' || this.s.assets().length === 1) this.quick();
+    else this.open('pick');
   }
-
   open(name: string) {
     this.toast.text.set('');
     this.modal.set(name);
@@ -172,6 +225,8 @@ export class Workspace {
   }
 
   createTemplate(t: AssetTemplateMeta) {
+    this.startNow = true;
+    this.focusWarranty = false;
     this.appliancePreset = 'water-filter';
     this.draft = {
       ...stamp(),
@@ -188,19 +243,25 @@ export class Workspace {
     return this.appliancePresets.find((p) => p.id === this.appliancePreset)?.rules.length ?? 2;
   }
 
-  edit(usage = false) {
+  edit(usage = false, warranty = false) {
+    this.focusWarranty = warranty;
+    if (warranty)
+      setTimeout(
+        () => document.querySelector('.warranty-details')?.scrollIntoView({ block: 'start' }),
+        80,
+      );
     this.draft = structuredClone(this.a());
     this.open(usage ? 'usage' : 'edit');
   }
 
-  async attachAssetPhoto(input: HTMLInputElement) {
+  async attachAssetPhoto(input: HTMLInputElement, warranty = false) {
     const file = input.files?.[0];
     if (!file) return;
     this.photoBusy.set(true);
     try {
-      this.draft.photoBase64 = await compressAssetPhoto(file);
+      this.draft[warranty ? 'warrantyPhotoBase64' : 'photoBase64'] = await compressAssetPhoto(file);
     } catch {
-      this.toast.show('خواندن تصویر ممکن نیست');
+      this.toast.show('خواندن تصویر ممکن نیست', 'error');
     } finally {
       input.value = '';
       this.photoBusy.set(false);
@@ -223,7 +284,7 @@ export class Workspace {
       await exportAssetLogbookPdf(model);
       this.toast.show('فایل PDF آماده شد');
     } catch {
-      this.toast.show('ساخت فایل PDF ممکن نشد');
+      this.toast.show('ساخت فایل PDF ممکن نشد', 'error');
     } finally {
       this.pdfBusy.set(false);
     }
@@ -237,7 +298,7 @@ export class Workspace {
       this.modal.set('');
       this.toast.show(message);
     } catch {
-      this.toast.show('ذخیره انجام نشد. مقدارها و فضای دستگاه را بررسی کنید');
+      this.toast.show('ذخیره انجام نشد. مقدارها و فضای دستگاه را بررسی کنید', 'error');
     } finally {
       this.busy.set(false);
     }
@@ -259,7 +320,7 @@ export class Workspace {
       Number.isNaN(a.currentUsage) ||
       (this.modal() === 'usage' && a.currentUsage == null)
     )
-      return this.toast.show('نام و کارکرد را بررسی کنید');
+      return this.toast.show('نام و کارکرد را بررسی کنید', 'error');
     if (
       !create &&
       a.currentUsage != null &&
@@ -268,7 +329,12 @@ export class Workspace {
     )
       return;
     void this.run(async () => {
-      await this.s.saveAsset(a, create, this.appliancePreset);
+      await this.s.saveAsset(
+        a,
+        create,
+        this.appliancePreset,
+        this.startNow ? a.purchaseDate?.slice(0, 10) || this.j.today() : undefined,
+      );
       if (create) this.go('/app/assets/' + a.id);
     }, 'ذخیره شد');
   }
@@ -308,7 +374,7 @@ export class Workspace {
       !(t >= 0 && t <= 100) ||
       (u != null && !(u > 0))
     )
-      return this.toast.show('عنوان و فاصله‌های زمانی و کارکرد را بررسی کنید');
+      return this.toast.show('عنوان و فاصله‌های زمانی و کارکرد را بررسی کنید', 'error');
     void this.run(
       () =>
         this.s.saveRule({
@@ -350,8 +416,8 @@ export class Workspace {
     this.open('log');
   }
 
-  async fromList(a: Asset) {
+  async fromList(a: Asset, r?: MaintenanceRule) {
     await this.s.select(a.id);
-    this.quick();
+    this.quick(r);
   }
 }

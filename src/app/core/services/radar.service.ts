@@ -10,12 +10,13 @@ export class RadarService {
     currentUsage?: number,
     now = new Date(),
   ) {
-    const last = logs
+    const latest = logs
       .filter((l) => l.assetId === rule.assetId && l.ruleIds.includes(rule.id))
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+    const last = latest ?? { date: rule.baselineDate, usageAtService: rule.baselineUsage };
     let remainingUsage: number | undefined, remainingDays: number | undefined;
     const ratios: number[] = [];
-    if (last && rule.intervalDays) {
+    if (last.date && rule.intervalDays) {
       // Service dates are calendar days, independent of DST and the local UTC offset.
       const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
       const elapsed = Math.max(0, (today - Date.parse(last.date.slice(0, 10))) / 86400000);
@@ -35,6 +36,13 @@ export class RadarService {
         : progressPercent >= (rule.warningThresholdPercent ?? 85)
           ? 'soon'
           : 'ok';
-    return { lastDate: last?.date, status, progressPercent, remainingUsage, remainingDays };
+    return {
+      lastDate: latest?.date,
+      startDate: last.date,
+      status,
+      progressPercent,
+      remainingUsage,
+      remainingDays,
+    };
   }
 }

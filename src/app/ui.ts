@@ -135,7 +135,9 @@ export class Icon implements OnChanges {
 export class Toast {
   text = signal('');
   private timer = 0;
-  show(message: string) {
+  tone = signal<'info' | 'success' | 'error'>('info');
+  show(message: string, tone: 'info' | 'success' | 'error' = 'success') {
+    this.tone.set(tone);
     this.text.set(message);
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.text.set(''), 3000);
@@ -145,7 +147,7 @@ export class Toast {
       await navigator.clipboard.writeText(value);
       this.show(message);
     } catch {
-      this.show('دسترسی به کلیپ‌بورد ممکن نیست');
+      this.show('دسترسی به کلیپ‌بورد ممکن نیست', 'error');
     }
   }
 }
@@ -167,7 +169,9 @@ export class Toast {
       </div>
       <div class="sheet-body">
         <ng-content />
-        <div class="error" role="alert">{{ toast.text() }}</div>
+        <div class="sheet-toast" [attr.data-tone]="toast.tone()" role="status">
+          {{ toast.text() }}
+        </div>
       </div>
       <div class="sheet-footer">
         <ng-content select="[sheet-footer]" />

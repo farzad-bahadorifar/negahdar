@@ -134,10 +134,10 @@ export function buildNotificationPlan(
       asset.usageUnit === 'none' ? undefined : asset.currentUsage,
       now,
     );
-    if (!calc.lastDate) continue;
+    if (!calc.startDate) continue;
 
-    const dueAt = localDateAtHour(calc.lastDate, r.intervalDays, prefs.hour);
-    const weekBeforeAt = localDateAtHour(calc.lastDate, r.intervalDays - 7, prefs.hour);
+    const dueAt = localDateAtHour(calc.startDate, r.intervalDays, prefs.hour);
+    const weekBeforeAt = localDateAtHour(calc.startDate, r.intervalDays - 7, prefs.hour);
 
     if (weekBeforeAt && weekBeforeAt.getTime() > now.getTime()) {
       oneShots.push({

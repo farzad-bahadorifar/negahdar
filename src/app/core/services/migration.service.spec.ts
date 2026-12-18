@@ -41,6 +41,7 @@ it('round trips assets with optional photoBase64 and legacy assets through Index
     category: 'motorcycle' as const,
     usageUnit: 'km' as const,
     currentUsage: 42000,
+    warrantyPhotoBase64: 'data:image/webp;base64,YQ==',
     photoBase64: 'data:image/jpeg;base64,YQ==',
     purchaseDate: '2024-03-20',
     warrantyUntil: '2027-03-20',
@@ -52,8 +53,24 @@ it('round trips assets with optional photoBase64 and legacy assets through Index
     updatedAt: date,
   };
 
+  const baseline = {
+    id: crypto.randomUUID(),
+    assetId: photoAsset.id,
+    baselineDate: '2024-03-20',
+    baselineUsage: 0,
+    title: 'آزمون',
+    intervalDays: 30,
+    warningThresholdPercent: 85,
+    createdAt: date,
+    updatedAt: date,
+  };
   const file = new File(
-    [JSON.stringify({ ...backup, data: { ...backup.data, assets: [legacyAsset, photoAsset] } })],
+    [
+      JSON.stringify({
+        ...backup,
+        data: { ...backup.data, rules: [baseline], assets: [legacyAsset, photoAsset] },
+      }),
+    ],
     'test.negahdar.json',
   );
   await b.importFile(file);
@@ -62,5 +79,7 @@ it('round trips assets with optional photoBase64 and legacy assets through Index
   const snapshot = await b.snapshot();
   expect(snapshot.data.assets).toHaveLength(2);
   expect(snapshot.data.assets).toEqual(expect.arrayContaining([legacyAsset, photoAsset]));
+  expect(snapshot.data.rules).toEqual([baseline]);
+  expect(snapshot.schemaVersion).toBe(1);
   await db.delete();
 });

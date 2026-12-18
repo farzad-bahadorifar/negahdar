@@ -312,7 +312,7 @@ export class SettingsPage {
     } else if (!enabled && res.ok) {
       this.toast.show('اعلان‌ها غیرفعال شدند');
     } else if (!res.ok) {
-      this.toast.show(res.reason || 'تغییر وضعیت اعلان‌ها انجام نشد');
+      this.toast.show(res.reason || 'تغییر وضعیت اعلان‌ها انجام نشد', 'error');
     }
   }
 
@@ -320,6 +320,7 @@ export class SettingsPage {
     const res = await this.notif.sendTestNotification();
     this.toast.show(
       res.ok ? 'اعلان آزمایشی فوری ارسال شد' : res.reason || 'امکان ارسال اعلان آزمایشی نیست',
+      res.ok ? 'success' : 'error',
     );
   }
 
@@ -329,6 +330,7 @@ export class SettingsPage {
       res.ok
         ? 'تست پس‌زمینه برای ۱۰ ثانیهٔ دیگر زمان‌بندی شد؛ از برنامه خارج شوید'
         : res.reason || 'زمان‌بندی تست پس‌زمینه انجام نشد',
+      res.ok ? 'success' : 'error',
     );
   }
 
@@ -336,7 +338,7 @@ export class SettingsPage {
     try {
       await this.s.setTheme(t);
     } catch {
-      this.toast.show('ذخیرهٔ ظاهر انجام نشد');
+      this.toast.show('ذخیرهٔ ظاهر انجام نشد', 'error');
     }
   }
 
@@ -346,7 +348,7 @@ export class SettingsPage {
       await this.s.backup.download();
       this.toast.show('فایل بکاپ آماده شد');
     } catch {
-      this.toast.show('خروجی ذخیره نشد');
+      this.toast.show('خروجی ذخیره نشد', 'error');
     } finally {
       this.busy.set(false);
     }
@@ -373,7 +375,7 @@ export class SettingsPage {
         await this.router.navigateByUrl('/app/home', { replaceUrl: true });
       }
     } catch (e) {
-      this.toast.show(e instanceof Error ? e.message : 'فایل معتبر نیست');
+      this.toast.show(e instanceof Error ? e.message : 'فایل معتبر نیست', 'error');
     } finally {
       this.busy.set(false);
       input.value = '';
