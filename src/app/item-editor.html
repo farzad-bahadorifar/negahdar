@@ -1,0 +1,123 @@
+<sheet [title]="(original() ? 'پیگیری' : 'ثبت سریع') + ' · ' + asset.name" (close)="requestClose()">
+  <label
+    >چی می‌خوای به خاطر بسپاری؟
+    <textarea
+      [attr.autofocus]="original() ? null : true"
+      rows="3"
+      maxlength="4000"
+      [(ngModel)]="draft.title"
+      (ngModelChange)="analyze()"
+      placeholder="مثلاً در عقب گیر داره"
+    ></textarea>
+  </label>
+  @if (linked().length) {
+    <details>
+      <summary>سوابق مرتبط ({{ fa(linked().length) }})</summary>
+      @for (l of linked(); track l.id) {
+        <p>{{ l.title }} · {{ j.format(l.date) }}</p>
+      }
+    </details>
+  }
+  @if (draft.rawText) {
+    <details>
+      <summary>متن اولیه</summary>
+      <p dir="auto">{{ draft.rawText }}</p>
+    </details>
+  }
+  <div class="wrap">
+    @for (k of choices; track k) {
+      <button
+        class="chip"
+        [attr.aria-pressed]="draft.kind === k"
+        [class.chosen]="draft.kind === k"
+        (click)="choose(k)"
+      >
+        {{ kinds[k] }}
+      </button>
+    }
+  </div>
+  @if (suggestion; as x) {
+    @if (x.route === 'item') {
+      <button class="soft" (click)="accept()">
+        پیشنهاد · {{ kinds[x.kind] }} {{ x.dueDate ? ' · ' + j.format(x.dueDate) : '' }}
+      </button>
+    } @else if (x.route === 'rule') {
+      <button class="soft" [disabled]="busy()" (click)="save('open', 'rule')">
+        ذخیره یادداشت و بررسی یادآور هر
+        {{ x.days ? fa(x.days) + ' روز' : fa(x.usage) + ' کیلومتر' }}
+      </button>
+    }
+  }
+  @if (draft.status === 'open') {
+    <jalali-date-field
+      label="زمان پیگیری (اختیاری)"
+      [ngModel]="draft.dueDate"
+      (ngModelChange)="dateChanged($event)"
+    />
+    @if (draft.dueDate) {
+      <button class="link" (click)="dateChanged()">حذف زمان</button>
+      @if (notif.isNative && draft.dueDate === j.today() && notif.prefs().hour <= currentHour()) {
+        <small>ساعت یادآوری امروز گذشته است. این مورد در خانه دیده می‌شود.</small>
+      } @else if (notif.isNative && draft.dueDate >= j.today()) {
+        <label><input type="checkbox" [(ngModel)]="draft.notify" /> یادآوری در روز موعد</label>
+        @if (!notif.prefs().enabled) {
+          <small>اعلان‌ها در تنظیمات خاموش‌اند.</small>
+        } @else if (notif.permissionDenied()) {
+          <small>مجوز اعلان در اندروید غیرفعال است.</small>
+        }
+      }
+    }
+  } @else {
+    <b>{{ statuses[draft.status] }}</b>
+  }
+  <details>
+    <summary>توضیحات و اقدام بعدی</summary>
+    <label>توضیحات<textarea maxlength="4000" [(ngModel)]="draft.notes"></textarea></label>
+    <label>اقدام بعدی<input maxlength="500" [(ngModel)]="draft.nextAction" /></label>
+    <label>اگر برطرف نشد<input maxlength="500" [(ngModel)]="draft.fallbackAction" /></label>
+  </details>
+  @if (draft.status === 'open' && (original() || suggestion?.route === 'log')) {
+    <button class="outline full" [disabled]="busy()" (click)="save('open', 'log')">
+      {{
+        draft.kind === 'purchase'
+          ? 'خریدم · ثبت خرید'
+          : draft.kind === 'issue'
+            ? 'ثبت تعمیر'
+            : 'ذخیره یادداشت و ثبت سابقه'
+      }}
+    </button>
+    <small>ابتدا متن ذخیره می‌شود. ثبت سابقه و هزینه به تأیید جداگانه نیاز دارد.</small>
+  }
+  @if (original()) {
+    <div class="wrap">
+      @if (draft.status === 'open') {
+        <button class="soft" [disabled]="busy()" (click)="save('resolved')">
+          {{ draft.kind === 'issue' ? 'رفع شد' : 'انجام شد' }} · بدون سابقه
+        </button>
+        <button class="link" [disabled]="busy()" (click)="save('dismissed')">منتفی شد</button>
+      } @else {
+        <button class="soft" [disabled]="busy()" (click)="save('open')">بازگشایی</button>
+      }
+      <button class="link" [disabled]="busy()" (click)="remove()">حذف</button>
+    </div>
+  }
+  <div sheet-footer>
+    <button class="primary full" [disabled]="busy()" (click)="save()">
+      {{
+        busy()
+          ? 'در حال ذخیره…'
+          : draft.kind === 'capture' && !original()
+            ? 'فقط یادداشت کن'
+            : 'ذخیره'
+      }}
+    </button>
+  </div>
+</sheet>
+@if (discard()) {
+  <sheet title="تغییرات ذخیره نشده" (close)="discard.set(false)">
+    <p>با خروج، تغییرات این فرم از دست می‌رود.</p>
+    <button class="primary full" (click)="discard.set(false)">ادامهٔ ویرایش</button>
+    <button class="outline full" (click)="discard.set(false); save()">ذخیره و بستن</button>
+    <button class="danger full" (click)="close.emit()">خروج بدون ذخیره</button>
+  </sheet>
+}

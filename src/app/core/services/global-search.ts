@@ -1,4 +1,4 @@
-import type { Asset, MaintenanceRule, ServiceLog } from '../models/schema.models';
+import type { AssetItem, Asset, MaintenanceRule, ServiceLog } from '../models/schema.models';
 import { latin } from './numbers';
 import { getWarrantyStatus } from './warranty';
 export const normalize = (text = '') =>
@@ -28,6 +28,7 @@ export interface Hit {
   brand?: string;
   partCode?: string;
   note?: string;
+  item?: AssetItem;
   log?: ServiceLog;
 }
 export function globalSearch(
@@ -35,6 +36,7 @@ export function globalSearch(
   assets: Asset[],
   logs: ServiceLog[],
   rules: MaintenanceRule[],
+  items: AssetItem[] = [],
 ) {
   const q = normalize(query),
     hits: Hit[] = [];
@@ -66,6 +68,16 @@ export function globalSearch(
     for (const x of asset.specs)
       if (normalize(x.key + ' ' + x.value).includes(q))
         hits.push({ asset, title: x.key + ' — ' + x.value });
+  }
+  for (const item of items) {
+    const asset = byId.get(item.assetId);
+    if (
+      asset &&
+      normalize(
+        [item.title, item.notes, item.rawText, item.nextAction, item.fallbackAction].join(' '),
+      ).includes(q)
+    )
+      hits.push({ asset, item, title: item.title, note: item.nextAction || item.notes });
   }
   return hits;
 }

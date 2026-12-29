@@ -2,6 +2,8 @@ import { ConfirmService } from './ui';
 import { Capacitor } from '@capacitor/core';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import changelog from '../../CHANGELOG.md';
+import { versionFeatures, publishedFeatures } from './core/services/release-features';
 import { APP_CONFIG } from './core/config/app.config';
 import { AssetStoreService, Theme } from './core/services/asset-store.service';
 import { NotificationService } from './core/services/notification.service';
@@ -33,6 +35,12 @@ import { Icon, Sheet, Toast } from './ui';
         <h2>یادآورها و اعلان‌ها</h2>
         @if (notif.isNative && notif.prefs().enabled) {
           <span class="pill ok">{{ fa(notif.scheduledCount()) }} یادآور فعال</span>
+          @if (notif.deferredCount()) {
+            <small role="status"
+              >ظرفیت ۶۰ اعلان پر شده است. {{ fa(notif.deferredCount()) }} اعلان دورتر در انتظار
+              زمان‌بندی است. برنامه را دوباره باز کنید تا فهرست به‌روز شود.</small
+            >
+          }
         }
       </div>
       @if (notif.isNative) {
@@ -120,7 +128,7 @@ import { Icon, Sheet, Toast } from './ui';
     </section>
     <section class="card">
       <h2>پشتیبان و بازیابی آفلاین</h2>
-      <p>فایل پشتیبان شامل عکس‌ها و اطلاعات شخصی شماست و رمزگذاری نمی‌شود.</p>
+      <p>فایل پشتیبان شامل پیگیری‌ها، عکس‌ها و اطلاعات شخصی شماست و رمزگذاری نمی‌شود.</p>
       <button type="button" class="primary full" [disabled]="busy()" (click)="download()">
         <i icon="Download"></i>دانلود فایل پشتیبان کامل
       </button>
@@ -154,8 +162,23 @@ import { Icon, Sheet, Toast } from './ui';
           >نسخه فعلی: <span dir="ltr">v{{ version }}</span></span
         >
       </div>
+      @if (features.length) {
+        <details>
+          <summary>تغییرات این نسخه</summary>
+          <ul class="release-list">
+            @for (feature of features; track $index) {
+              <li>{{ feature }}</li>
+            }
+          </ul>
+        </details>
+      }
       @if (update.availableRelease(); as rel) {
         <div class="update-card">
+          <ul class="release-list">
+            @for (feature of publishedFeatures(rel.body); track $index) {
+              <li>{{ feature }}</li>
+            }
+          </ul>
           <strong
             >نسخه جدید نگهدار (<span dir="ltr">{{ rel.tagName }}</span
             >) منتشر شده است</strong
@@ -211,6 +234,48 @@ import { Icon, Sheet, Toast } from './ui';
       >
     </div>
 
+    @if (preview(); as p) {
+      <sheet title="بررسی پشتیبان" (close)="!busy() && preview.set(null)">
+        @if (p.legacy) {
+          <p class="danger">این پشتیبان نسخهٔ ۱ است و پیگیری ندارد.</p>
+        }
+        <table class="restore-table">
+          <thead>
+            <tr>
+              <th>اطلاعات</th>
+              <th>فعلی</th>
+              <th>فایل</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (label of labels; track label) {
+              <tr [class.danger]="currentCounts()[$index] > p.counts[$index]">
+                <th>{{ label }}</th>
+                <td>{{ fa(currentCounts()[$index]) }}</td>
+                <td>{{ fa(p.counts[$index]) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p>
+          همهٔ داده‌های فعلی با محتوای فایل جایگزین می‌شوند. حتی اگر تعداد برابر باشد، رکوردهایی که
+          در فایل نیستند از دست می‌روند.
+        </p>
+        @if (s.items().length && !p.counts[3]) {
+          <p class="danger">هر {{ fa(s.items().length) }} پیگیری فعلی حذف می‌شود.</p>
+        }
+        <button class="outline full" [disabled]="busy()" (click)="download()">
+          تهیهٔ پشتیبان از اطلاعات فعلی
+        </button>
+        <small>پیش از ادامه، ذخیره شدن نسخهٔ پشتیبان را بررسی کنید.</small>
+        <div class="grid2" sheet-footer>
+          <button [disabled]="busy()" (click)="preview.set(null)">انصراف</button>
+          <button class="primary delete-action" [disabled]="busy()" (click)="replace()">
+            جایگزینی کامل
+          </button>
+        </div>
+      </sheet>
+    }
     @if (hourSheet()) {
       <sheet title="ساعت ارسال یادآورها" (close)="hourSheet.set(false)">
         @for (opt of hourOptions; track opt.hour) {
@@ -246,6 +311,8 @@ export class SettingsPage {
   fa = fa;
 
   version = APP_CONFIG.version;
+  features = versionFeatures(changelog, this.version);
+  publishedFeatures = publishedFeatures;
   repoUrl = APP_CONFIG.repoUrl;
   releasesUrl = APP_CONFIG.releasesUrl;
   isNative = Capacitor.isNativePlatform();
@@ -261,14 +328,22 @@ export class SettingsPage {
   ] as const;
 
   counts = computed(() =>
-    [this.s.assets(), this.s.rules(), this.s.logs(), this.s.photos()].map((a, i) => ({
-      n: a.length,
-      label: ['وسایل', 'یادآورها', 'سوابق', 'عکس‌ها'][i],
-    })),
+    [this.s.assets(), this.s.rules(), this.s.logs(), this.s.photos(), this.s.items()].map(
+      (a, i) => ({
+        n: a.length,
+        label: ['وسایل', 'یادآورها', 'سوابق', 'عکس‌ها', 'پیگیری‌ها'][i],
+      }),
+    ),
   );
   size = computed(() => {
     const bytes = new Blob([
-      JSON.stringify([this.s.assets(), this.s.rules(), this.s.logs(), this.s.photos()]),
+      JSON.stringify([
+        this.s.assets(),
+        this.s.rules(),
+        this.s.logs(),
+        this.s.photos(),
+        this.s.items(),
+      ]),
     ]).size;
     if (bytes === 0) return '۰ کیلوبایت';
     return bytes < 1048576
@@ -340,30 +415,62 @@ export class SettingsPage {
     }
   }
 
+  preview = signal<{ file: File; legacy: boolean; counts: number[] } | null>(null);
+  labels = ['وسایل', 'قوانین', 'سوابق', 'پیگیری‌ها', 'تصاویر رسید'];
+  currentCounts = () => [
+    this.s.assets().length,
+    this.s.rules().length,
+    this.s.logs().length,
+    this.s.items().length,
+    this.s.photos().length,
+  ];
+  async replace() {
+    const p = this.preview();
+    if (!p || this.busy()) return;
+    if (
+      !(await this.confirmation.ask(
+        'آیا از جایگزینی کامل اطلاعات مطمئنید؟ این کار برگشت‌پذیر نیست.',
+        'تأیید جایگزینی',
+      ))
+    )
+      return;
+    if (this.preview() !== p || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.s.restore(p.file);
+      this.preview.set(null);
+      if (!this.s.refreshFailed()) this.toast.show('بازیابی انجام شد');
+    } catch {
+      this.toast.show('بازیابی انجام نشد. اطلاعات قبلی حفظ شد.', 'error');
+      return;
+    } finally {
+      this.busy.set(false);
+    }
+    await this.router.navigateByUrl('/app/home', { replaceUrl: true });
+  }
   async restore(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
     this.busy.set(true);
     try {
-      const { data } = this.s.migration.migrateBackup(await file.text());
-      if (
-        await this.confirmation.ask(
-          fa(data.assets.length) +
-            ' وسیله، ' +
-            fa(data.logs.length) +
-            ' سابقه و ' +
-            fa(data.attachments.length) +
-            ' عکس یافت شد. همهٔ داده‌های فعلی جایگزین شوند؟',
-          'تأیید و جایگزینی',
-          false,
-        )
-      ) {
-        await this.s.restore(file);
-        this.toast.show('بازیابی انجام شد');
-        await this.router.navigateByUrl('/app/home', { replaceUrl: true });
-      }
-    } catch (e) {
-      this.toast.show(e instanceof Error ? e.message : 'فایل معتبر نیست', 'error');
+      const raw = JSON.parse(await file.text());
+      const { data } = this.s.migration.migrateBackup(raw);
+      this.preview.set({
+        file,
+        legacy: raw.schemaVersion === 1,
+        counts: [
+          data.assets.length,
+          data.rules.length,
+          data.logs.length,
+          data.items.length,
+          data.attachments.length,
+        ],
+      });
+    } catch {
+      this.toast.show(
+        'ساختار، نسخه یا ارتباط اطلاعات فایل معتبر نیست. داده‌های فعلی حفظ شدند.',
+        'error',
+      );
     } finally {
       this.busy.set(false);
       input.value = '';

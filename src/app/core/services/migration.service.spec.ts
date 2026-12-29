@@ -13,8 +13,13 @@ const backup = {
 };
 
 describe('MigrationService', () => {
-  it('reads v1', () => expect(service.migrateBackup(JSON.stringify(backup))).toEqual(backup));
-  it.each([0, 2, 1.5, '1'])('rejects version %s', (schemaVersion) =>
+  it('reads v1', () =>
+    expect(service.migrateBackup(JSON.stringify(backup))).toEqual({
+      ...backup,
+      schemaVersion: 2,
+      data: { ...backup.data, items: [] },
+    }));
+  it.each([0, 3, 1.5, '1'])('rejects version %s', (schemaVersion) =>
     expect(() => service.migrateBackup({ ...backup, schemaVersion })).toThrow(),
   );
   it('rejects malformed JSON', () => expect(() => service.migrateBackup('{')).toThrow());
@@ -80,6 +85,26 @@ it('round trips assets with optional photoBase64 and legacy assets through Index
   expect(snapshot.data.assets).toHaveLength(2);
   expect(snapshot.data.assets).toEqual(expect.arrayContaining([legacyAsset, photoAsset]));
   expect(snapshot.data.rules).toEqual([baseline]);
-  expect(snapshot.schemaVersion).toBe(1);
+  expect(snapshot.schemaVersion).toBe(2);
+  expect(snapshot.data.items).toEqual([]);
+  const record = {
+    id: crypto.randomUUID(),
+    assetId: photoAsset.id,
+    kind: 'action',
+    status: 'open',
+    title: 'فردا',
+    createdAt: date,
+    updatedAt: date,
+  };
+  const restore = (items: unknown[]) =>
+    b.importFile(
+      new File([JSON.stringify({ ...snapshot, data: { ...snapshot.data, items } })], 'backup.json'),
+    );
+  await restore([record]);
+  await expect(restore([record, record])).rejects.toThrow();
+  await expect(restore([{ ...record, assetId: crypto.randomUUID() }])).rejects.toThrow();
+  expect(await db.items.toArray()).toEqual([record]);
+  await b.importFile(file);
+  expect(await db.items.count()).toBe(0);
   await db.delete();
 });

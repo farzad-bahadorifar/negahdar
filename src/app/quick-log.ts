@@ -3,7 +3,7 @@ import { costDraft, costFields, nextReminder } from './core/services/log-entry';
 import { Component, Input, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
-import { Attachment, MaintenanceRule, ServiceLog } from './core/models/schema.models';
+import { AssetItem, Attachment, MaintenanceRule, ServiceLog } from './core/models/schema.models';
 import { JalaliService } from './core/services/jalali.service';
 import { compressImage } from './core/services/compress-image';
 import { fa, formatReadableCurrency, latin, parseNumber, unit } from './core/services/numbers';
@@ -17,6 +17,8 @@ import { Icon, Sheet, Toast } from './ui';
 })
 export class QuickLog {
   @Input() existing?: ServiceLog;
+  @Input() source?: AssetItem;
+  outcome = 'later';
   @Input() selected?: MaintenanceRule;
   close = output<void>();
   s = inject(AssetStoreService);
@@ -54,6 +56,16 @@ export class QuickLog {
     bicycle: ['مثلاً تعویض زنجیر', 'شیمانو', 'CN-HG'],
     general: ['مثلاً خرید قطعه', 'نام سازنده', 'کد روی بسته'],
   }[this.a.category];
+  get needsUsage() {
+    return this.rules.some(
+      (r) =>
+        r.intervalUsage &&
+        this.entry.ruleIds.includes(r.id) &&
+        (!this.existing ||
+          this.existing.usageAtService != null ||
+          !this.existing.ruleIds.includes(r.id)),
+    );
+  }
   get update() {
     return (
       this.a.usageUnit !== 'none' && (this.entry.usageAtService ?? -1) > (this.a.currentUsage ?? -1)
@@ -65,6 +77,12 @@ export class QuickLog {
       this.auto = false;
       this.cost = costDraft(this.entry);
       this.photos.set(this.s.photos().filter((p) => p.logId === this.entry.id));
+    } else if (this.source) {
+      this.auto = false;
+      if (this.a.usageUnit !== 'none') this.entry.usageAtService = this.a.currentUsage;
+      this.entry.title = this.source.nextAction || this.source.title;
+      this.entry.notes = this.source.notes;
+      if (this.source.kind !== 'issue') this.outcome = 'yes';
     } else {
       if (this.a.usageUnit !== 'none') this.entry.usageAtService = this.a.currentUsage;
       if (this.selected) this.toggle(this.selected.id);
@@ -121,7 +139,10 @@ export class QuickLog {
   }
 
   async save() {
+    if (this.busy()) return;
     const e = this.entry;
+    if (this.needsUsage && e.usageAtService == null)
+      return this.toast.show('برای شروع دوره بعد، کارکرد هنگام سرویس را وارد کنید', 'error');
     const title = e.title.trim() || this.titles();
     if (!title) return this.toast.show('یک مورد انتخاب کنید یا عنوان بنویسید', 'error');
     const costs = costFields(this.cost.split, this.cost.total, e.partsCost, e.laborCost);
@@ -140,6 +161,7 @@ export class QuickLog {
         this.update,
         undefined,
         added,
+        this.source ? { source: this.source, resolve: this.outcome === 'yes' } : undefined,
       );
       this.close.emit();
       this.toast.show('سرویس ثبت شد');

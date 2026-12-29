@@ -5,6 +5,12 @@ import { Location } from '@angular/common';
 import { Capacitor } from '@capacitor/core';
 import { ThemeService } from './core/services/theme.service';
 
+const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+const assetRoute = new RegExp('^/app/assets/' + uuid + '(?:[?]item=' + uuid + ')?$', 'i');
+export function notificationRoute(route: unknown): route is string {
+  return typeof route === 'string' && (route === '/app/home' || assetRoute.test(route));
+}
+
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, ConfirmSheet],
@@ -17,6 +23,18 @@ export class App {
 
   constructor() {
     if (Capacitor.getPlatform() === 'android') {
+      void import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+        LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+          const route: unknown = notification.extra?.route;
+          if (!notificationRoute(route)) return;
+          if (
+            document.querySelector('dialog[open]') &&
+            !window.confirm('فرم باز است. تغییرات ذخیره‌نشده کنار گذاشته شود و اعلان باز شود؟')
+          )
+            return;
+          void this.router.navigateByUrl(route);
+        }),
+      );
       void import('@capacitor/app').then(({ App }) =>
         App.addListener('backButton', ({ canGoBack }) => {
           const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);

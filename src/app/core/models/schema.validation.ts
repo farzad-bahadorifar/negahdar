@@ -1,4 +1,15 @@
 import { z } from 'zod';
+import { toJalaali } from 'jalaali-js';
+const supportedDay = (value: string) => {
+  try {
+    const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+    toJalaali(y, m, d);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const calendarDay = z.iso.date().refine(supportedDay);
 const id = z.uuid(),
   text = z.string(),
   amount = z.number().nonnegative().optional(),
@@ -12,8 +23,8 @@ export const asset = z.object({
   currentUsage: amount,
   warrantyPhotoBase64: text.optional(),
   photoBase64: text.optional(),
-  purchaseDate: z.union([date, z.iso.date()]).optional(),
-  warrantyUntil: z.union([date, z.iso.date()]).optional(),
+  purchaseDate: z.union([date, calendarDay]).refine(supportedDay).optional(),
+  warrantyUntil: z.union([date, calendarDay]).refine(supportedDay).optional(),
   warrantyProvider: text.optional(),
   specs: z.array(z.object({ key: text, value: text })),
   parts: z.array(
@@ -31,19 +42,40 @@ export const rule = z.object({
   ...base,
   assetId: id,
   title: text.min(1),
-  baselineDate: z.iso.date().optional(),
+  baselineDate: calendarDay.optional(),
   baselineUsage: amount,
   intervalUsage: z.number().positive().optional(),
   intervalDays: z.int().positive().optional(),
   seasonHint: text.optional(),
   warningThresholdPercent: z.number().min(0).max(100).default(85),
 });
+export const item = z
+  .object({
+    ...base,
+    assetId: id,
+    title: text.trim().min(1).max(4000),
+    kind: z.enum(['capture', 'issue', 'action', 'purchase']),
+    status: z.enum(['open', 'resolved', 'dismissed']),
+    rawText: text.max(4000).optional(),
+    notes: text.max(4000).optional(),
+    nextAction: text.max(500).optional(),
+    fallbackAction: text.max(500).optional(),
+    dueDate: calendarDay.optional(),
+    notify: z.boolean().optional(),
+    resolvedAt: date.optional(),
+  })
+  .refine(
+    (x) =>
+      (x.status === 'open') === !x.resolvedAt &&
+      (!x.notify || (x.status === 'open' && !!x.dueDate)),
+  );
 export const log = z.object({
+  itemId: id.optional(),
   ...base,
   assetId: id,
   ruleIds: z.array(id),
   title: text.min(1),
-  date: z.union([date, z.iso.date()]),
+  date: z.union([date, calendarDay]).refine(supportedDay),
   usageAtService: amount,
   totalCost: amount,
   partsCost: amount,
@@ -63,14 +95,19 @@ export const attachment = z.object({
   sizeBytes: z.int().positive(),
   createdAt: date,
 });
-export const envelope = z.object({
+export const legacyEnvelope = z.object({
   app: z.literal('negahdar'),
-  schemaVersion: z.int(),
+  schemaVersion: z.literal(1),
   exportedAt: date,
   data: z.object({
     assets: z.array(asset),
     rules: z.array(rule),
     logs: z.array(log),
     attachments: z.array(attachment),
+    items: z.never().optional(),
   }),
+});
+export const envelope = legacyEnvelope.extend({
+  schemaVersion: z.literal(2),
+  data: legacyEnvelope.shape.data.extend({ items: z.array(item) }),
 });

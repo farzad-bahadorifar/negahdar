@@ -51,7 +51,7 @@ describe('buildNotificationPlan', () => {
       now,
     );
     expect(plan.map((n) => n.schedule?.at)).toEqual([
-      new Date(2026, 2, 24, 10),
+      new Date(2026, 2, 29, 10),
       new Date(2026, 2, 31, 10),
     ]);
   });
@@ -71,10 +71,68 @@ describe('buildNotificationPlan', () => {
     ).toEqual([]);
   });
 
+  it('limits short cycles to the due day and only schedules opted-in open items', () => {
+    const prefs = { enabled: true, hour: 10, monthlyUsageCheckin: false };
+    const x = {
+      ...stamp(),
+      title: 'private',
+      kind: 'issue' as const,
+      status: 'open' as const,
+      assetId: asset.id,
+      dueDate: '2026-03-16',
+      notify: true,
+    };
+    const plan = buildNotificationPlan(
+      [{ ...asset, warrantyUntil: undefined }],
+      [{ ...rule, intervalDays: 14 }],
+      [log],
+      prefs,
+      now,
+      [
+        x,
+        { ...x, notify: false },
+        { ...x, status: 'resolved' },
+        { ...x, status: 'dismissed' },
+        { ...x, dueDate: undefined },
+        { ...x, dueDate: '2025-01-01' },
+      ],
+    );
+    expect(plan).toHaveLength(2);
+    expect(plan[1].schedule?.at).toEqual(new Date(2026, 2, 16, 10));
+    expect(JSON.stringify(plan)).not.toContain('private');
+    const many = Array.from({ length: 75 }, () => ({ ...x, id: crypto.randomUUID() }));
+    const full = buildNotificationPlan([asset], [], [], prefs, now, many);
+    expect(full).toHaveLength(60);
+    expect(new Set(full.map((n) => n.id)).size).toBe(60);
+    expect(full[0].title).toContain('گارانتی');
+    const overflow = vi.fn();
+    const urgent = buildNotificationPlan(
+      [asset],
+      Array.from({ length: 65 }, () => ({
+        ...rule,
+        id: crypto.randomUUID(),
+        baselineDate: '2026-03-10',
+      })),
+      [],
+      prefs,
+      now,
+      [{ ...x, dueDate: '2026-03-11' }],
+      overflow,
+    );
+    expect(urgent[0].extra.route).toContain(x.id);
+    expect(overflow).toHaveBeenCalledWith(72);
+    expect(
+      buildNotificationPlan([asset], [{ ...rule, intervalDays: 90 }], [log], prefs, now)[0].title,
+    ).toContain('گارانتی');
+    expect(
+      buildNotificationPlan([asset], [{ ...rule, intervalDays: 90 }], [log], prefs, now)[1].schedule
+        ?.at,
+    ).toEqual(new Date(2026, 4, 23, 10));
+  });
   it('schedules 7-day advance, due-day, 14-day warranty, and monthly checkin with inexact alarms', () => {
     const plan = buildNotificationPlan(
       [asset],
-      [rule],
+      [{ ...rule, intervalDays: 90 }],
       [log],
       { enabled: true, hour: 10, monthlyUsageCheckin: true },
       now,

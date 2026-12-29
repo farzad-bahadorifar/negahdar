@@ -1,5 +1,5 @@
-export const APP_VERSION = '2.0.0';
-export const ANDROID_VERSION_CODE = 20000;
+export const APP_VERSION = '2.1.0';
+export const ANDROID_VERSION_CODE = 20100;
 export const GITHUB_ORIGIN_URL = 'https://github.com/farzad-bahadorifar/negahdar.git';
 
 export interface GitHubRepoRef {

@@ -1,3 +1,4 @@
+import type { AssetItem } from '../models/schema.models';
 import { Capacitor } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import {
@@ -103,6 +104,8 @@ export function buildNotificationPlan(
   logs: readonly ServiceLog[],
   prefs: NotificationPrefs,
   now = new Date(),
+  items: readonly AssetItem[] = [],
+  overflow?: (count: number) => void,
 ): LocalNotificationSchema[] {
   if (!prefs.enabled) return [];
 
@@ -137,19 +140,21 @@ export function buildNotificationPlan(
     if (!calc.startDate) continue;
 
     const dueAt = localDateAtHour(calc.startDate, r.intervalDays, prefs.hour);
-    const weekBeforeAt = localDateAtHour(calc.startDate, r.intervalDays - 7, prefs.hour);
+    const advance = r.intervalDays <= 14 ? 0 : r.intervalDays <= 30 ? 2 : 7;
+    const advanceAt =
+      advance && localDateAtHour(calc.startDate, r.intervalDays - advance, prefs.hour);
 
-    if (weekBeforeAt && weekBeforeAt.getTime() > now.getTime()) {
+    if (advanceAt && advanceAt.getTime() > now.getTime()) {
       oneShots.push({
-        at: weekBeforeAt,
+        at: advanceAt,
         item: {
           id: allocateId(`rule-7d:${r.id}`),
           title: `یادآور سرویس نزدیک: ${asset.name}`,
-          body: `تا ۷ روز دیگر موعد «${r.title}» فرا می‌رسد.`,
+          body: `تا ${advance === 2 ? '۲' : '۷'} روز دیگر موعد «${r.title}» فرا می‌رسد.`,
           channelId: NOTIFICATION_CHANNEL_ID,
           smallIcon: NOTIFICATION_SMALL_ICON,
           isExactNotification: false,
-          schedule: { at: weekBeforeAt, allowWhileIdle: true },
+          schedule: { at: advanceAt, allowWhileIdle: true },
           extra: { route: `/app/assets/${asset.id}` },
         },
       });
@@ -193,9 +198,31 @@ export function buildNotificationPlan(
     }
   }
 
-  oneShots.sort((a, b) => a.at.getTime() - b.at.getTime());
-  const planned = oneShots.slice(0, 60).map((entry) => entry.item);
+  const candidates = items
+    .filter((x) => x.status === 'open' && x.notify && x.dueDate && assetMap.has(x.assetId))
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.id.localeCompare(b.id));
+  for (const x of candidates) {
+    const at = localDateAtHour(x.dueDate!, 0, prefs.hour);
+    if (!at || at <= now) continue;
+    oneShots.push({
+      at,
+      item: {
+        id: allocateId('item:' + x.id),
+        title: 'موعد پیگیری',
+        body: 'برای مشاهدهٔ جزئیات، پرونده را باز کنید.',
+        channelId: NOTIFICATION_CHANNEL_ID,
+        smallIcon: NOTIFICATION_SMALL_ICON,
+        isExactNotification: false,
+        schedule: { at, allowWhileIdle: true },
+        extra: { route: '/app/assets/' + x.assetId + '?item=' + x.id },
+      },
+    });
+  }
 
+  // Stable sort preserves service and warranty priority on tied dates.
+  oneShots.sort((a, b) => a.at.getTime() - b.at.getTime());
+  overflow?.(Math.max(0, oneShots.length - 60));
+  const planned = oneShots.slice(0, 60).map((x) => x.item);
   if (prefs.monthlyUsageCheckin && assets.some((a) => a.usageUnit !== 'none')) {
     const nextMonth = new Date(
       now.getFullYear(),
@@ -235,6 +262,7 @@ export class NotificationService implements OnDestroy {
   readonly isNative = this.env.isNativePlatform();
   readonly prefs = signal<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
   readonly scheduledCount = signal(0);
+  readonly deferredCount = signal(0);
   readonly permissionStatus = signal<NotificationPermissionSummary>('unknown');
   readonly permissionDenied = computed(() => this.permissionStatus() === 'denied');
   readonly lastError = signal('');
@@ -254,6 +282,7 @@ export class NotificationService implements OnDestroy {
       this.isNative
     ) {
       void this.refreshDiagnostics();
+      if (this.loaded && this.prefs().enabled) void this.rescheduleAll();
     }
   };
 
@@ -377,8 +406,17 @@ export class NotificationService implements OnDestroy {
     }
   }
 
-  async rescheduleAll(): Promise<number> {
+  private scheduling = Promise.resolve(0);
+  rescheduleAll(): Promise<number> {
+    this.scheduling = this.scheduling.then(
+      () => this.replacePlan(),
+      () => this.replacePlan(),
+    );
+    return this.scheduling;
+  }
+  private async replacePlan(): Promise<number> {
     if (!this.isNative) {
+      this.deferredCount.set(0);
       this.scheduledCount.set(0);
       return 0;
     }
@@ -392,25 +430,33 @@ export class NotificationService implements OnDestroy {
         PLUGIN_CALL_TIMEOUT_MS,
         'بررسی یادآورها با خطا مواجه شد',
       );
-      if (pending.notifications.length) {
+      const cancelObsolete = async (keep: Set<number>) => {
+        const obsolete = pending.notifications.filter(
+          (n) => !keep.has(n.id) && n.id !== TEST_DELAYED_NOTIFICATION_ID,
+        );
+        if (!obsolete.length) return;
         await withTimeout(
           plugin.cancel({
-            notifications: pending.notifications.map((n) => ({ id: n.id })),
+            notifications: obsolete.map((n) => ({ id: n.id })),
           }),
           PLUGIN_CALL_TIMEOUT_MS,
           'پاک‌سازی یادآورهای قبلی زمان‌بر شد',
         );
-      }
+      };
 
       const prefs = this.prefs();
       if (!prefs.enabled) {
+        await cancelObsolete(new Set());
+        this.deferredCount.set(0);
         this.scheduledCount.set(0);
         return 0;
       }
 
       const granted = await this.isPermissionGranted(plugin);
       if (!granted) {
+        await cancelObsolete(new Set());
         this.permissionStatus.set('denied');
+        this.deferredCount.set(0);
         this.scheduledCount.set(0);
         return 0;
       }
@@ -423,6 +469,8 @@ export class NotificationService implements OnDestroy {
         this.store.logs(),
         prefs,
         this.env.now(),
+        this.store.items(),
+        (count) => this.deferredCount.set(count),
       );
 
       if (plan.length) {
@@ -432,6 +480,8 @@ export class NotificationService implements OnDestroy {
           'ثبت زمان‌بندی اعلان‌ها ناموفق بود',
         );
       }
+      // Submit replacements with stable IDs before removing obsolete schedules.
+      await cancelObsolete(new Set(plan.map((n) => n.id)));
       this.scheduledCount.set(plan.length);
       this.lastError.set('');
       return plan.length;

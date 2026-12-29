@@ -1,4 +1,4 @@
-<sheet [title]="existing ? 'ویرایش سابقه' : 'ثبت جدید'" (close)="close.emit()">
+<sheet [title]="existing ? 'ویرایش سابقه' : 'ثبت جدید'" (close)="!busy() && close.emit()">
   <label class="soft full attach-fast"
     ><i icon="ImagePlus"></i>عکس فاکتور یا قطعه (اختیاری)<input
       hidden
@@ -60,6 +60,9 @@
         [allowDecimal]="true"
         [(ngModel)]="entry.usageAtService"
     /></label>
+    @if (needsUsage) {
+      <small>کارکرد زمان انجام سرویس را بررسی کنید. مبنای دورهٔ بعد خواهد بود.</small>
+    }
     @if (update) {
       <small>کارکرد فعلی وسیله هم به‌روزرسانی می‌شود</small>
     }
@@ -90,6 +93,19 @@
       </div>
     }
   </details>
+  @if (source) {
+    <label
+      >{{ source.kind === 'issue' ? 'آیا مشکل برطرف شد؟' : 'این پیگیری بسته شود؟' }}
+      <select [(ngModel)]="outcome">
+        <option value="yes">بله</option>
+        <option value="no">هنوز نه</option>
+        <option value="later">بعداً بررسی می‌کنم</option>
+      </select></label
+    >
+    @if (outcome !== 'yes') {
+      <small>پیگیری باز می‌ماند. {{ source.fallbackAction }}</small>
+    }
+  }
   <div sheet-footer>
     <button class="primary full" [disabled]="busy()" (click)="save()">
       {{ busy() ? 'در حال پردازش…' : 'ذخیره' }}

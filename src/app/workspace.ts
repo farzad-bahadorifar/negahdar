@@ -1,6 +1,10 @@
 import { decompose, periods } from './core/services/log-entry';
 import { ConfirmService } from './ui';
-import { viewChild } from '@angular/core';
+import { publishedFeatures } from './core/services/release-features';
+import { ItemEditor } from './item-editor';
+import { attention, kinds, statuses } from './core/services/capture';
+import type { AssetItem } from './core/models/schema.models';
+import { viewChild, DestroyRef } from '@angular/core';
 import { globalSearch, totalCost, upcomingWarranty } from './core/services/global-search';
 import { ReceiptPhoto } from './receipt';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -33,6 +37,7 @@ import { QuickLog } from './quick-log';
 
 @Component({
   imports: [
+    ItemEditor,
     ReceiptPhoto,
     Icon,
     Sheet,
@@ -86,6 +91,49 @@ export class Workspace {
   durationLabel = formatIntervalDays;
   usageUnits = ['none', 'km', 'hours'] as const;
   edited?: ServiceLog;
+  publishedFeatures = publishedFeatures;
+  today = signal(this.j.today());
+  kinds = kinds;
+  statuses = statuses;
+  item?: AssetItem;
+  source?: AssetItem;
+  ruleSource?: AssetItem;
+  expanded = signal(false);
+  pending = computed(() =>
+    this.s
+      .currentItems()
+      .filter((x) => x.status === 'open')
+      .sort(
+        (a, b) =>
+          (a.dueDate || '~').localeCompare(b.dueDate || '~') ||
+          b.createdAt.localeCompare(a.createdAt),
+      ),
+  );
+  history = computed(() =>
+    this.s
+      .currentItems()
+      .filter((x) => x.status !== 'open')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  );
+  capture(row?: AssetItem) {
+    if (!row && this.view() === 'home' && this.s.assets().length > 1) {
+      this.open('pickItem');
+      return;
+    }
+    this.item = row;
+    this.open('item');
+  }
+  async pickItem(asset: Asset) {
+    await this.s.select(asset.id);
+    if (this.modal() === 'pickItem' && this.a().id === asset.id) {
+      this.item = undefined;
+      this.open('item');
+    }
+  }
+  suggestRule(x: { source: AssetItem; draft: MaintenanceRule }) {
+    this.editRule(x.draft);
+    this.ruleSource = x.source;
+  }
   selected?: MaintenanceRule;
   groups = [
     { id: 'overdue', title: 'الان وقتشه / عقب‌افتاده', short: 'فوری' },
@@ -93,7 +141,9 @@ export class Workspace {
     { id: 'ok', title: 'خیالت راحت', short: 'سالم' },
     { id: 'unset', title: 'ثبت‌نشده', short: 'ثبت‌نشده' },
   ];
-  health = computed(() => (this.a() ? this.s.health(this.a()) : []));
+  health = computed(() =>
+    this.a() ? this.s.health(this.a(), new Date(this.today() + 'T12:00:00')) : [],
+  );
   grouped = computed(() =>
     this.groups
       .map((g) => ({ ...g, items: this.health().filter((x) => x.status === g.id) }))
@@ -101,7 +151,7 @@ export class Workspace {
   );
   cards = computed(() =>
     this.s.assets().map((a) => {
-      const results = this.s.health(a);
+      const results = this.s.health(a, new Date(this.today() + 'T12:00:00'));
       return {
         a,
         results,
@@ -116,7 +166,9 @@ export class Workspace {
   specs = viewChild(Specs);
   query = signal('');
   cost = totalCost;
-  hits = computed(() => globalSearch(this.query(), this.s.assets(), this.s.logs(), this.s.rules()));
+  hits = computed(() =>
+    globalSearch(this.query(), this.s.assets(), this.s.logs(), this.s.rules(), this.s.items()),
+  );
   startNow = true;
   focusWarranty = false;
   category(a: Asset) {
@@ -127,6 +179,7 @@ export class Workspace {
       asset: Asset;
       title: string;
       rule?: MaintenanceRule;
+      itemId?: string;
       urgent: boolean;
       remaining: string;
     }[] = [];
@@ -145,13 +198,29 @@ export class Workspace {
               .filter(Boolean)
               .join(' · '),
           });
-      const days = upcomingWarranty(a.warrantyUntil);
+      const days = upcomingWarranty(a.warrantyUntil, new Date(this.today() + 'T12:00:00'));
       if (days != null)
         items.push({
           asset: a,
           title: 'پایان گارانتی',
           urgent: days <= 0,
           remaining: days === 0 ? 'امروز' : this.left(days, 'روز'),
+        });
+    }
+    const today = this.today();
+    const assets = new Map(this.s.assets().map((a) => [a.id, a]));
+    for (const x of attention(this.s.items(), today)) {
+      const asset = assets.get(x.assetId);
+      if (asset && x.dueDate)
+        items.push({
+          asset,
+          itemId: x.id,
+          title: x.title,
+          urgent: x.dueDate <= today,
+          remaining:
+            x.dueDate === today
+              ? 'امروز'
+              : (x.dueDate < today ? 'گذشته · ' : '') + this.j.format(x.dueDate),
         });
     }
     return items.sort((a, b) => Number(b.urgent) - Number(a.urgent));
@@ -177,6 +246,38 @@ export class Workspace {
     );
   }
   constructor() {
+    let timer: number;
+    const updateDay = () => {
+      this.today.set(this.j.today());
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      clearTimeout(timer);
+      timer = window.setTimeout(updateDay, midnight.getTime() - Date.now() + 100);
+    };
+    updateDay();
+    document.addEventListener('visibilitychange', updateDay);
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', updateDay);
+    });
+    const focusItem = () => {
+      const snapshot = this.route.snapshot;
+      const id = snapshot.paramMap.get('id');
+      const target = snapshot.queryParamMap.get('item');
+      if (!target || !id || this.a()?.id !== id) return;
+      const row = this.s.items().find((x) => x.id === target && x.assetId === id);
+      if (!row) return;
+      this.capture(row);
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        replaceUrl: true,
+        queryParams: { item: null },
+        queryParamsHandling: 'merge',
+      });
+    };
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.ready() && this.view() === 'asset') focusItem();
+    });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(async (p) => {
       this.modal.set('');
 
@@ -194,6 +295,8 @@ export class Workspace {
           }
           if (id && this.s.assets().some((a) => a.id === id)) {
             await this.s.select(id);
+            this.expanded.set(false);
+            focusItem();
           } else {
             await this.router.navigateByUrl(this.home(), { replaceUrl: true });
             return;
@@ -355,7 +458,7 @@ export class Workspace {
       await this.confirmation.ask(
         '«' +
           this.a().name +
-          '» با همهٔ سرویس‌ها، یادآورها و عکس‌ها حذف شود؟ این کار برگشت‌پذیر نیست.',
+          '» با همهٔ پیگیری‌ها، سرویس‌ها، یادآورها و عکس‌ها حذف شود؟ این کار برگشت‌پذیر نیست.',
       )
     )
       void this.run(async () => {
@@ -365,6 +468,7 @@ export class Workspace {
   }
 
   editRule(r?: MaintenanceRule) {
+    this.ruleSource = undefined;
     this.intervalDraft = decompose(r?.intervalDays);
     this.rule = r
       ? { ...r }
@@ -383,13 +487,16 @@ export class Workspace {
       return this.toast.show('نام یادآور و فاصلهٔ زمانی یا کارکرد را وارد کنید', 'error');
     void this.run(
       () =>
-        this.s.saveRule({
-          ...r,
-          title: r.title.trim(),
-          intervalDays: d || undefined,
-          intervalUsage: u,
-          warningThresholdPercent: r.warningThresholdPercent ?? 85,
-        }),
+        this.s.saveRule(
+          {
+            ...r,
+            title: r.title.trim(),
+            intervalDays: d || undefined,
+            intervalUsage: u,
+            warningThresholdPercent: r.warningThresholdPercent ?? 85,
+          },
+          this.ruleSource,
+        ),
       'یادآور ذخیره شد',
     );
   }
@@ -416,7 +523,8 @@ export class Workspace {
     return fa(Math.abs(value)) + ' ' + u + (value < 0 ? ' گذشته' : ' مانده');
   }
 
-  quick(rule?: MaintenanceRule, log?: ServiceLog) {
+  quick(rule?: MaintenanceRule, log?: ServiceLog, source?: AssetItem) {
+    this.source = source;
     this.selected = rule;
     this.edited = log;
     this.open('log');

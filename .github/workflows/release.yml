@@ -30,6 +30,10 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      - name: Validate release tag and extract version features
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/release-notes.mjs "${RELEASE_TAG#refs/tags/}" > "$RUNNER_TEMP/features.md"
       - run: npm ci
       - run: npm test -- --watch=false
       - run: npm run build:web
@@ -88,8 +92,9 @@ jobs:
           {
             echo "## نگهدار ($TAG)"
             echo ""
+            cat "$RUNNER_TEMP/features.md"
             echo "- نسخهٔ وب (PWA): https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-            echo "- تمام اطلاعات شما فقط به صورت محلی در حافظهٔ دستگاه (IndexedDB) نگهداری می‌شود."
+            echo "- اطلاعات وسایل در IndexedDB دستگاه ذخیره می‌شود."
             if [ "$SIGNED" = "true" ]; then
               echo "- فایل نصبی اندروید (\`$APK_NAME\`) به صورت رسمی امضاشده (Release) است و می‌توانید آن را روی نسخهٔ قبلی بدون پاک شدن اطلاعات نصب کنید."
             else

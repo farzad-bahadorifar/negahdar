@@ -1,5 +1,10 @@
 <main>
-  @if (failed()) {
+  @if (s.refreshFailed()) {
+    <section class="card" role="alert">
+      تغییر ذخیره شد، اما فهرست به‌روز نشد. دوباره ثبت نکنید.
+      <button class="soft" (click)="s.afterCommit()">بازخوانی اطلاعات</button>
+    </section>
+  } @else if (failed()) {
     <p class="card">دسترسی به حافظهٔ دستگاه ممکن نیست. تنظیمات مرورگر را بررسی کنید.</p>
   } @else if (!ready()) {
     <div class="center">در حال باز کردن نگهدار…</div>
@@ -32,6 +37,18 @@
             <i icon="X"></i>
           </button>
         </div>
+        @if (publishedFeatures(rel.body); as features) {
+          @if (features.length) {
+            <details>
+              <summary>چه چیزهایی تغییر کرده؟</summary>
+              <ul class="release-list">
+                @for (feature of features; track $index) {
+                  <li>{{ feature }}</li>
+                }
+              </ul>
+            </details>
+          }
+        }
         <p>
           نصب نسخه جدید امضاشده روی نسخه فعلی بدون پاک شدن اطلاعات انجام می‌شود؛ برای اطمینان
           می‌توانید قبل از نصب نسخهٔ پشتیبان بگیرید.
@@ -88,17 +105,27 @@
           class="hub-search"
           type="search"
           [(ngModel)]="query"
-          placeholder="جستجو در وسایل، قطعه، برند، کد، تعمیرکار یا یادداشت..."
+          placeholder="جستجو در وسایل، پیگیری‌ها، قطعات و سوابق…"
         />
+        <button class="soft full" (click)="capture()">+ ثبت سریع یادداشت یا پیگیری</button>
         @if (query().trim()) {
           @for (h of hits(); track $index) {
             <article class="card">
-              <a class="result-head" [routerLink]="['/app/assets', h.asset.id]"
+              <a
+                class="result-head"
+                [routerLink]="['/app/assets', h.asset.id]"
+                [queryParams]="h.item ? { item: h.item.id } : null"
                 ><span class="pill ok">{{ h.asset.name }}</span
-                ><b>{{ h.title }}</b
+                ><b class="preview-text">{{ h.title }}</b
                 ><i icon="ChevronLeft"></i
               ></a>
               <div class="wrap">
+                @if (h.item; as x) {
+                  <small
+                    >{{ kinds[x.kind] }} · {{ statuses[x.status] }}
+                    {{ x.dueDate ? j.format(x.dueDate) : '' }}</small
+                  >
+                }
                 {{ h.brand }}
                 @if (h.partCode) {
                   <button class="soft" (click)="toast.copy(h.partCode, 'کد قطعه کپی شد')">
@@ -115,7 +142,7 @@
                   }
                 }
               </div>
-              <p>{{ h.note }}</p>
+              <p class="preview-text">{{ h.note }}</p>
             </article>
           } @empty {
             <p class="center">نتیجه‌ای پیدا نشد</p>
@@ -130,7 +157,8 @@
                     class="task"
                     [class.late]="item.urgent"
                     [routerLink]="['/app/assets', item.asset.id]"
-                    ><b>{{ item.title }}</b> · {{ item.asset.name
+                    [queryParams]="item.itemId ? { item: item.itemId } : null"
+                    ><b class="preview-text">{{ item.title }}</b> · {{ item.asset.name
                     }}<small>{{ item.remaining }}</small></a
                   >
                   @if (item.rule) {
@@ -200,6 +228,46 @@
           </div>
         }
       </section>
+      <section class="card followups">
+        <div class="row">
+          <h2>پیگیری‌ها {{ pending().length ? fa(pending().length) : '' }}</h2>
+          <button class="link" (click)="capture()">+ ثبت سریع</button>
+        </div>
+        @for (x of pending().slice(0, expanded() ? pending().length : 3); track x.id) {
+          <button class="row option divided" (click)="capture(x)">
+            <span [class.task]="!!x.dueDate" [class.late]="x.dueDate && x.dueDate < today()">
+              <b class="preview-text" dir="auto">{{ x.title }}</b>
+              <small style="display: block"
+                >{{ kinds[x.kind] }}
+                {{
+                  x.dueDate
+                    ? (x.dueDate < today()
+                        ? ' · گذشته · '
+                        : x.dueDate === today()
+                          ? ' · امروز · '
+                          : ' · ') + j.format(x.dueDate)
+                    : ''
+                }}</small
+              > </span
+            ><i icon="ChevronLeft"></i>
+          </button>
+        }
+        @if (pending().length > 3) {
+          <button class="link" (click)="expanded.set(!expanded())">
+            {{ expanded() ? 'نمایش کمتر' : 'همهٔ پیگیری‌ها' }}
+          </button>
+        }
+        @if (history().length) {
+          <details>
+            <summary>بسته و منتفی ({{ fa(history().length) }})</summary>
+            @for (x of history(); track x.id) {
+              <button class="option" (click)="capture(x)">
+                <span class="preview-text">{{ statuses[x.status] }} · {{ x.title }}</span>
+              </button>
+            }
+          </details>
+        }
+      </section>
       <specs-page (warranty)="edit(false, true)">
         <div class="row">
           <h2>یادآورها</h2>
@@ -264,12 +332,25 @@
       <timeline-page (create)="quick()" (edit)="quick(undefined, $event)" />
     }
   }
-  @if (modal() === 'log') {
-    <quick-log [existing]="edited" [selected]="selected" (close)="modal.set('')" />
+  @if (modal() === 'item') {
+    <item-editor
+      [original]="item"
+      (close)="modal.set('')"
+      (log)="quick(undefined, undefined, $event)"
+      (rule)="suggestRule($event)"
+    />
+  } @else if (modal() === 'log') {
+    <quick-log
+      [source]="source"
+      [existing]="edited"
+      [selected]="selected"
+      (close)="modal.set('')"
+    />
   } @else if (modal()) {
     <sheet
       [title]="
         {
+          pickItem: 'پیگیری برای کدام وسیله؟',
           pick: 'برای کدام وسیله ثبت شود؟',
           choose: 'افزودن وسیله',
           new: 'وسیله جدید',
@@ -283,6 +364,11 @@
       (close)="modal.set('')"
     >
       @switch (modal()) {
+        @case ('pickItem') {
+          @for (v of s.assets(); track v.id) {
+            <button class="option" (click)="pickItem(v)">{{ v.name }}</button>
+          }
+        }
         @case ('pick') {
           @for (v of s.assets(); track v.id) {
             <button class="option" (click)="fromList(v)">
@@ -351,6 +437,12 @@
           </button>
         }
         @case ('rule') {
+          @if (ruleSource) {
+            <small
+              >با ذخیرهٔ یادآور، یادداشت بسته می‌شود. برای شروع شمارش، از پرونده «شروع از امروز» را
+              بزنید.</small
+            >
+          }
           <label>نام یادآور<input [(ngModel)]="rule.title" /></label>
           @if (a().usageUnit !== 'none') {
             <label
@@ -547,7 +639,7 @@
     <aside [attr.data-tone]="toast.tone()" role="status">{{ toast.text() }}</aside>
   }
 </main>
-@if (ready()) {
+@if (ready() && !s.refreshFailed()) {
   <nav class="bottom-nav" aria-label="ناوبری اصلی">
     <a class="bottom-tab" [class.active]="view() === 'home'" routerLink="/app/home">
       <i icon="Home"></i>

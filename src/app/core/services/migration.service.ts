@@ -1,10 +1,18 @@
 import { Injectable } from '@angular/core';
 import { z } from 'zod';
-import { envelope } from '../models/schema.validation';
+import { envelope, legacyEnvelope } from '../models/schema.validation';
 import { BackupEnvelope, SCHEMA_VERSION } from '../models/schema.models';
 @Injectable({ providedIn: 'root' })
 export class MigrationService {
-  private readonly upgrades = new Map<number, (input: unknown) => unknown>();
+  private readonly upgrades = new Map<number, (input: unknown) => unknown>([
+    [
+      1,
+      (input) => {
+        const old = legacyEnvelope.parse(input);
+        return { ...old, schemaVersion: 2, data: { ...old.data, items: [] } };
+      },
+    ],
+  ]);
   migrateBackup(rawJson: unknown): BackupEnvelope {
     let raw: unknown = rawJson;
     if (typeof raw === 'string') {
@@ -28,7 +36,7 @@ export class MigrationService {
     const result = envelope.safeParse(raw);
     if (!result.success || result.data.schemaVersion !== SCHEMA_VERSION)
       throw Error('داده‌های پشتیبان معتبر نیستند');
-    const { assets, rules, logs, attachments } = result.data.data;
+    const { assets, rules, logs, attachments, items } = result.data.data;
     function index<T extends { id: string }>(rows: T[]) {
       const map = new Map(rows.map((row) => [row.id, row]));
       if (map.size !== rows.length) throw Error('شناسه تکراری است');
@@ -37,8 +45,11 @@ export class MigrationService {
     const a = index(assets),
       r = index(rules),
       l = index(logs),
-      p = index(attachments);
+      p = index(attachments),
+      iMap = index(items);
     if (
+      items.some((x) => !a.has(x.assetId)) ||
+      logs.some((x) => x.itemId && iMap.get(x.itemId)?.assetId !== x.assetId) ||
       rules.some((x) => !a.has(x.assetId)) ||
       logs.some(
         (x) =>

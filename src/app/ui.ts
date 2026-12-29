@@ -1,6 +1,7 @@
 import {
   Component,
   ElementRef,
+  DestroyRef,
   Injectable,
   Input,
   OnChanges,
@@ -158,11 +159,11 @@ export class Toast {
   template: `<dialog
     (cancel)="$event.preventDefault(); close.emit()"
     (click)="outside($event)"
-    aria-labelledby="sheet-title"
+    [attr.aria-label]="title"
   >
     <div class="sheet-shell">
       <div class="row heading">
-        <h2 id="sheet-title" class="text-start">{{ title }}</h2>
+        <h2 class="text-start">{{ title }}</h2>
         <button type="button" class="close-btn" aria-label="بستن" (click)="close.emit()">
           <i icon="X"></i>
         </button>
@@ -187,7 +188,25 @@ export class Sheet {
   toast = inject(Toast);
   el = inject(ElementRef);
   constructor() {
-    afterNextRender(() => this.el.nativeElement.querySelector('dialog').showModal());
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      const dialog: HTMLDialogElement = this.el.nativeElement.querySelector('dialog');
+      dialog.showModal();
+      const viewport = window.visualViewport;
+      if (!viewport) return;
+      const resize = () => {
+        dialog.style.setProperty('--visible-height', Math.floor(viewport.height) + 'px');
+        dialog.style.bottom =
+          Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px';
+      };
+      resize();
+      viewport.addEventListener('resize', resize);
+      viewport.addEventListener('scroll', resize);
+      destroy.onDestroy(() => {
+        viewport.removeEventListener('resize', resize);
+        viewport.removeEventListener('scroll', resize);
+      });
+    });
   }
   outside(e: MouseEvent) {
     if (e.target === e.currentTarget) this.close.emit();
@@ -220,8 +239,9 @@ export class ConfirmService {
       ><p>{{ p.message }}</p>
       <div class="grid2" sheet-footer>
         <button class="primary" [class.delete-action]="p.danger" (click)="service.finish(true)">
-          {{ p.action }}</button
-        ><button class="outline" (click)="service.finish(false)">انصراف</button>
+          {{ p.action }}</button><button class="outline" (click)="service.finish(false)">
+          انصراف
+        </button>
       </div></sheet
     >
   }`,

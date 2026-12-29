@@ -3,23 +3,24 @@ import { Injectable } from '@angular/core';
 import { db } from '../db/negahdar.db';
 import { BackupEnvelope, SCHEMA_VERSION } from '../models/schema.models';
 import { MigrationService } from './migration.service';
-const tables = [db.assets, db.rules, db.logs, db.attachments];
+const tables = [db.assets, db.rules, db.logs, db.attachments, db.items];
 @Injectable({ providedIn: 'root' })
 export class BackupService {
   constructor(private migration: MigrationService) {}
   async snapshot(): Promise<BackupEnvelope> {
     return db.transaction('r', tables, async () => {
-      const [assets, rules, logs, attachments] = await Promise.all([
+      const [assets, rules, logs, attachments, items] = await Promise.all([
         db.assets.toArray(),
         db.rules.toArray(),
         db.logs.toArray(),
         db.attachments.toArray(),
+        db.items.toArray(),
       ]);
       return this.migration.migrateBackup({
         app: 'negahdar',
         schemaVersion: SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
-        data: { assets, rules, logs, attachments },
+        data: { assets, rules, logs, attachments, items },
       });
     });
   }
@@ -28,7 +29,7 @@ export class BackupService {
     if (Capacitor.isNativePlatform()) {
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
       const { Share } = await import('@capacitor/share');
-      const path = backup.exportedAt.slice(0, 10) + '.negahdar.json';
+      const path = backup.exportedAt.replace(/[:.]/g, '-') + '.negahdar.json';
       const { uri } = await Filesystem.writeFile({
         path,
         directory: Directory.Cache,
@@ -42,7 +43,7 @@ export class BackupService {
     link.href = URL.createObjectURL(
       new Blob([JSON.stringify(backup)], { type: 'application/json' }),
     );
-    link.download = backup.exportedAt.slice(0, 10) + '.negahdar.json';
+    link.download = backup.exportedAt.replace(/[:.]/g, '-') + '.negahdar.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
@@ -53,6 +54,7 @@ export class BackupService {
         await Promise.all(tables.map((t) => t.clear()));
         await db.assets.bulkAdd(data.assets);
         await db.rules.bulkAdd(data.rules);
+        await db.items.bulkAdd(data.items);
         await db.logs.bulkAdd(data.logs);
         await db.attachments.bulkAdd(data.attachments);
       });
