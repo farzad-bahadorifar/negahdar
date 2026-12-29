@@ -2,7 +2,7 @@
   <label
     >چی می‌خوای به خاطر بسپاری؟
     <textarea
-      [attr.autofocus]="original() ? null : true"
+      [attr.autofocus]="original() || touchScreen ? null : true"
       rows="3"
       maxlength="4000"
       [(ngModel)]="draft.title"
@@ -10,6 +10,10 @@
       placeholder="مثلاً در عقب گیر داره"
     ></textarea>
   </label>
+  <voice-entry
+    [remaining]="4000 - draft.title.length - (draft.title ? 1 : 0)"
+    (insert)="appendSpeech($event)"
+  />
   @if (linked().length) {
     <details>
       <summary>سوابق مرتبط ({{ fa(linked().length) }})</summary>

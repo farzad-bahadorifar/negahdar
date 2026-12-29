@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal, OnInit } from '@angular/core';
+import { VoiceEntry } from './voice';
 import { FormsModule } from '@angular/forms';
 import { AssetItem, MaintenanceRule } from './core/models/schema.models';
 import { AssetStoreService, stamp } from './core/services/asset-store.service';
@@ -11,7 +12,7 @@ import { JalaliDateField } from './jalali-date-field';
 
 @Component({
   selector: 'item-editor',
-  imports: [FormsModule, Sheet, JalaliDateField],
+  imports: [VoiceEntry, FormsModule, Sheet, JalaliDateField],
   templateUrl: './item-editor.html',
 })
 export class ItemEditor implements OnInit {
@@ -45,6 +46,14 @@ export class ItemEditor implements OnInit {
 
   discard = signal(false);
   private initial = '';
+  readonly touchScreen =
+    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  appendSpeech(text: string) {
+    const value = this.draft.title + (this.draft.title ? ' ' : '') + text;
+    if (value.length > 4000) return;
+    this.draft.title = value;
+    this.analyze();
+  }
   requestClose() {
     if (this.busy()) return;
     if (this.initial !== JSON.stringify(this.draft)) this.discard.set(true);

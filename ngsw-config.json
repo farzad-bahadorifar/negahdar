@@ -9,6 +9,7 @@
           "/index.html",
           "/*.css",
           "/*.js",
+          "/asr/**",
           "/icons/**",
           "/manifest.webmanifest",
           "/media/**"

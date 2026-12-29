@@ -42,6 +42,17 @@ describe('Quick capture sheet', () => {
       vi.unstubAllGlobals();
     }
   });
+  it('appends approved speech without saving or overwriting typed text', async () => {
+    const fixture = TestBed.createComponent(ItemEditor);
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    editor.draft.title = 'تعمیرگاه';
+    editor.appendSpeech('روغن رو عوض نکردم');
+    expect(editor.draft.title).toBe('تعمیرگاه روغن رو عوض نکردم');
+    expect(editor.suggestion).toBeUndefined();
+    expect(await db.items.count()).toBe(0);
+    expect(await db.logs.count()).toBe(0);
+  });
   it('guards a dirty draft on Android back and preserves it when editing resumes', async () => {
     const fixture = TestBed.createComponent(ItemEditor);
     fixture.detectChanges();

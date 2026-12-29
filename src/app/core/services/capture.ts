@@ -26,15 +26,42 @@ export function attention(items: AssetItem[], today: string) {
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!) || a.id.localeCompare(b.id));
 }
 // Pure interpretation. The caller owns the original text, reference day and any writes.
+const distanceWords = new Map(
+  Object.entries({
+    یک: 1,
+    دو: 2,
+    سه: 3,
+    چهار: 4,
+    پنج: 5,
+    شش: 6,
+    هفت: 7,
+    هشت: 8,
+    نه: 9,
+    ده: 10,
+    دوازده: 12,
+    پانزده: 15,
+    بیست: 20,
+    سی: 30,
+    چهل: 40,
+    پنجاه: 50,
+    شصت: 60,
+    هفتاد: 70,
+    هشتاد: 80,
+    نود: 90,
+  }),
+);
 export function suggest(
   text: string,
   day: string,
   unit: Asset['usageUnit'],
 ): Suggestion | undefined {
-  if (/[\n،,؛؟?!]/.test(text)) return;
-  const s = normalize(text)
-    .replace(/[.]$/, '')
-    .replace(/پس فردا/g, 'پسفردا');
+  // Only fold complete thousands groups inside a recurring distance.
+  const input = normalize(text).replace(
+    /(^| )هر (\d{1,2})[,٬](\d{3}) کیلومتر(?= |[.]?$)/g,
+    '$1هر $2$3 کیلومتر',
+  );
+  if (/[\n]/.test(text) || /[،,؛؟?!]/.test(input)) return;
+  const s = input.replace(/[.]$/, '').replace(/پس فردا/g, 'پسفردا');
   if (
     !s ||
     /شاید|احتمال|اگر|اگه|ولی|نکرد|نشد|نخرید|نیست|قیمت|تومن|تومان|ریال|میلیون|پیش| و | بعدش | سپس |[.]/.test(
@@ -49,11 +76,27 @@ export function suggest(
     /(?:گیر داره|خرابه|می لرزه|میلرزه|صدا می ده|خالی می شه|می کشه)$/.test(s)
   )
     return { route: 'item', kind: 'issue' };
-  if (/هنوز|نمی/.test(s)) return;
+  if (/نمی|ندار|نیفتاد/.test(s)) return;
+  if (
+    /(?:^| )(?:چراغ (?:چک|روغن|abs|ای بی اس) روشن (?:شده|مونده|مانده)|(?:لنت|ترمز|تسمه|تسمه تایم) (?:سوت می ?زن(?:ه|د)|صدا می ?دهد?)|باتری (?:خوابیده|خالی شده))$/.test(
+      s,
+    )
+  )
+    return { route: 'item', kind: 'issue' };
+  if (/هنوز/.test(s)) return;
+  if (
+    /(?:^| )(?:روغن (?:از دست می ?دهد?|کم می ?کن(?:ه|د))|نشتی روغن دار(?:ه|د)|چراغ روغن روشن مونده)$/.test(
+      s,
+    )
+  )
+    return { route: 'item', kind: 'issue' };
   const n = s
-    .replace(/(^| )پنج هزار(?= |$)/g, (_, p) => p + '5000')
-    .replace(/(^| )یک(?= |$)/g, (_, p) => p + '1')
-    .replace(/(^| )دو(?= |$)/g, (_, p) => p + '2');
+    .replace(/(^| )هر (\d{1,2}|[آ-ی]+) هزار(?= کیلومتر(?: |$))/g, (match, prefix, word) => {
+      const count = Number(word) || distanceWords.get(word);
+      return count ? prefix + 'هر ' + count * 1000 : match;
+    })
+    .replace(/(^| )یک(?= (?:روز|هفته)(?: |$))/g, (_, p) => p + '1')
+    .replace(/(^| )دو(?= (?:روز|هفته)(?: |$))/g, (_, p) => p + '2');
   if (/(کردم|خریدم) .+/.test(n)) return;
   const recurring = n.match(/^(.*?)هر (\d{1,5}) (روز|هفته|کیلومتر)(?: |$)(.*)$/);
   if (recurring && (!recurring[1] || recurring[1].endsWith(' '))) {

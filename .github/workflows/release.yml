@@ -67,14 +67,16 @@ jobs:
             (cd android && ./gradlew assembleRelease)
             APK_NAME="negahdar-${TAG}-release.apk"
             cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Signing secrets are missing; building unsigned debug APK fallback."
-            (cd android && ./gradlew assembleDebug)
-            APK_NAME="negahdar-${TAG}-debug-unsigned.apk"
-            cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Release signing credentials are missing."
+            exit 1
           fi
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --verbose --print-certs "$APK_NAME"
+          unzip -tq "$APK_NAME"
+          for entry in tinyasr.wasm worker.mjs engine.mjs; do
+            unzip -p "$APK_NAME" "assets/public/asr/$entry" | cmp - "public/asr/$entry"
+          done
 
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
@@ -85,7 +87,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.build_apk.outputs.tag }}
           APK_NAME: ${{ steps.build_apk.outputs.apk_name }}
-          SIGNED: ${{ steps.build_apk.outputs.signed }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -95,11 +96,7 @@ jobs:
             cat "$RUNNER_TEMP/features.md"
             echo "- نسخهٔ وب (PWA): https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
             echo "- اطلاعات وسایل در IndexedDB دستگاه ذخیره می‌شود."
-            if [ "$SIGNED" = "true" ]; then
-              echo "- فایل نصبی اندروید (\`$APK_NAME\`) به صورت رسمی امضاشده (Release) است و می‌توانید آن را روی نسخهٔ قبلی بدون پاک شدن اطلاعات نصب کنید."
-            else
-              echo "- ⚠️ **توجه:** این بیلد به دلیل ثبت نشدن Secretهای امضای اندروید به صورت موقت با کلید Debug ساخته شده است."
-            fi
+            echo "- فایل نصبی اندروید (\`$APK_NAME\`) با کلید انتشار امضا شده است. برای ارتقا برنامهٔ قبلی را حذف نکنید."
             echo "- پیشنهاد می‌شود پیش از بروزرسانی، از بخش تنظیمات یک فایل بکاپ (\`.negahdar.json\`) تهیه کنید."
           } > "$RUNNER_TEMP/release-notes.md"
 
